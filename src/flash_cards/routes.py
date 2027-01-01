@@ -18,7 +18,7 @@ GET  /random                    Redirect to a randomly selected card.
 
 Static build
 ------------
-``scripts/build_static.py`` renders every page to files with ``STATIC_BUILD``
+``flash-cards build`` renders every page to files with ``STATIC_BUILD``
 set in the app config.  Query strings cannot select a file, so templates link to
 the path routes (``/topic/<slug>``, ``/quiz/<slug>``) and the static pages turn
 old query-string URLs into those links in the browser.  ``/random`` and
@@ -77,7 +77,7 @@ bp = Blueprint("main", __name__)
 
 
 def static_build() -> bool:
-    """True while ``scripts/build_static.py`` is rendering the site to files."""
+    """True while ``flash-cards build`` is rendering the site to files."""
     return bool(current_app.config.get("STATIC_BUILD"))
 
 

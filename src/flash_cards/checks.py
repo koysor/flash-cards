@@ -1,26 +1,16 @@
 """
-Check flash cards against the authoring rules that need no judgement.
+Check a site's cards and edges against the rules that need no judgement.
 
-Errors fail the test suite (``tests/test_cards.py``), so they block a deploy.
-Warnings are style limits that many existing cards exceed; they are only
-reported. Whether a card is correct, and whether its Remember section makes a
-real finance connection, is left to the review skills.
-
-Usage::
-
-    uv run python scripts/check_cards.py                      # every card
-    uv run python scripts/check_cards.py cards/risk           # one topic
-    uv run python scripts/check_cards.py cards/risk/x.md      # one card
+Errors make ``flash-cards check`` fail, so that a site's tests or deploy can
+block on them.  Warnings are style limits that are only reported.  Whether a
+card is correct is left to human or AI review.
 """
 
+import json
 import re
-import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from flash_cards.config import Site, load_site  # noqa: E402
+from flash_cards.config import Site
 
 MAX_SECTION_WORDS = 150
 MIN_TAGS, MAX_TAGS = 3, 6
@@ -124,11 +114,32 @@ def check_card(text: str, site: Site) -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
-def main(arguments: list[str]) -> int:
-    site = load_site(ROOT)
-    targets = [Path(a) for a in arguments] or [site.cards_dir]
+def check_edges(site: Site) -> list[str]:
+    """Errors in ``edges.json``: links to missing cards and repeated pairs."""
+    if not site.edges_path.is_file():
+        return []
+    cards = {
+        p.relative_to(site.cards_dir).with_suffix("").as_posix()
+        for p in site.cards_dir.rglob("*.md")
+    }
+    errors: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    for edge in json.loads(site.edges_path.read_text(encoding="utf-8")):
+        pair = (edge["source"], edge["target"])
+        errors.extend(f"unknown card '{c}'" for c in pair if c not in cards)
+        if pair in seen:
+            errors.append(f"repeated edge {pair[0]} -> {pair[1]}")
+        seen.add(pair)
+    return errors
+
+
+def run(site: Site, targets: list[Path]) -> int:
+    """
+    Check the cards under *targets* (every card, and the edges, if empty),
+    print the findings and return the process exit status.
+    """
     paths: list[Path] = []
-    for target in targets:
+    for target in targets or [site.cards_dir]:
         found = sorted(target.rglob("*.md")) if target.is_dir() else [target]
         if not found or not all(path.is_file() for path in found):
             print(f"No cards at {target}")
@@ -141,7 +152,7 @@ def main(arguments: list[str]) -> int:
         failed += bool(errors)
         warned += bool(warnings)
         # Warnings across the whole collection would bury the errors.
-        shown = warnings if arguments else []
+        shown = warnings if targets else []
         if errors or shown:
             print(path.as_posix())
             for error in errors:
@@ -149,9 +160,11 @@ def main(arguments: list[str]) -> int:
             for warning in shown:
                 print(f"  warning: {warning}")
 
+    edge_errors = [] if targets else check_edges(site)
+    if edge_errors:
+        print(site.edges_path.as_posix())
+        for error in edge_errors:
+            print(f"  error: {error}")
+
     print(f"Checked {len(paths)} cards: {failed} with errors, {warned} with warnings")
-    return 1 if failed else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    return 1 if failed or edge_errors else 0

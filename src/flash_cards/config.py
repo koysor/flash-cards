@@ -66,6 +66,10 @@ class Site:
     formula_section: str
     #: Topic name → hex colour, in the order the graph legend lists them.
     topics: dict[str, str]
+    #: The site's source repository, named to the servers the link check visits.
+    repository: str
+    #: Hosts whose links are not checked, because they block automated requests.
+    unchecked_domains: tuple[str, ...]
     db_path: Path
     edges_path: Path
 
@@ -156,6 +160,12 @@ def load_site(root: str | PathLike[str]) -> Site:
         if other != topic:
             raise ValueError(f"{path}: topics '{other}' and '{topic}' share a URL slug")
 
+    unchecked = data.get("unchecked_domains", [])
+    if not isinstance(unchecked, list) or not all(
+        isinstance(d, str) for d in unchecked
+    ):
+        raise ValueError(f"{path}: 'unchecked_domains' must be a list of host names")
+
     return Site(
         root=root,
         id=site_id,
@@ -169,6 +179,8 @@ def load_site(root: str | PathLike[str]) -> Site:
         summary_section=require(sections, "summary"),
         formula_section=require(sections, "formula"),
         topics=dict(topics),
+        repository=data.get("repository", ""),
+        unchecked_domains=tuple(d.lower() for d in unchecked),
         db_path=root / "graph.db",
         edges_path=root / "edges.json",
     )

@@ -14,7 +14,7 @@ Startup sequence
    (the CSRF token only in edge-edit mode, so ordinary pages set no cookie).
 9. Add ``?v=<hash>`` versioning to ``url_for('static', ...)`` URLs.
 
-Templates are dedented at compile time by ``_DedentTemplates``.  ARCHITECTURE.md
+Templates are dedented at compile time by ``_DedentTemplates``.  CLAUDE.md
 describes the design.
 """
 
@@ -178,7 +178,7 @@ def create_app(site: Site | str | PathLike[str]) -> Flask:
         topic_slug(topic)
             Callable — the URL slug for ``/topic/<slug>`` and ``/quiz/<slug>``.
         static_build
-            True while ``scripts/build_static.py`` renders the site to files.
+            True while ``flash-cards build`` renders the site to files.
         site_stats
             Dict with ``card_count``, ``topic_count``, and ``edge_count``.
         csrf_token

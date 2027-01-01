@@ -6,8 +6,8 @@ import re
 
 import pytest
 
-CARD = "/card/derivatives/black-scholes-equation"
-PREFIX = {"X-Forwarded-Prefix": "/flashcards"}
+CARD = "/card/algebra/quadratic-equation"
+PREFIX = {"X-Forwarded-Prefix": "/cards/demo"}
 
 
 @pytest.fixture(autouse=True)
@@ -33,7 +33,7 @@ def test_links_follow_the_forwarded_prefix(client):
         bare = client.get(url).get_data(as_text=True)
         assert '"/card/' in bare, url
         html = client.get(url, headers=PREFIX).get_data(as_text=True)
-        assert '"/flashcards/card/' in html, url
+        assert '"/cards/demo/card/' in html, url
         assert '"/card/' not in html, url
 
 
@@ -47,8 +47,8 @@ def test_static_urls_carry_a_content_hash(client):
 def test_shared_script_is_a_static_file(client):
     """base.js holds the shared page script; only its URLs stay in the page."""
     html = client.get("/", headers=PREFIX).get_data(as_text=True)
-    assert 'src="/flashcards/static/base.js?v=' in html
-    assert 'searchData: "/flashcards/search-data.json"' in html
+    assert 'src="/cards/demo/static/base.js?v=' in html
+    assert 'searchData: "/cards/demo/search-data.json"' in html
     assert "function openSearch" not in html
     js = client.get("/static/base.js").get_data(as_text=True)
     assert "function openSearch" in js and "fcUrl('searchData'" in js

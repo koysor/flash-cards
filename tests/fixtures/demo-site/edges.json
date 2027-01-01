@@ -1,0 +1,38 @@
+[
+  {
+    "source": "algebra/function",
+    "target": "calculus/function",
+    "label": "leads to",
+    "description": "algebra/function helps with calculus/function."
+  },
+  {
+    "source": "algebra/linear-equation",
+    "target": "algebra/quadratic-equation",
+    "label": "leads to",
+    "description": "algebra/linear-equation helps with algebra/quadratic-equation."
+  },
+  {
+    "source": "algebra/quadratic-equation",
+    "target": "calculus/derivative",
+    "label": "leads to",
+    "description": "algebra/quadratic-equation helps with calculus/derivative."
+  },
+  {
+    "source": "calculus/function",
+    "target": "calculus/limit",
+    "label": "leads to",
+    "description": "calculus/function helps with calculus/limit."
+  },
+  {
+    "source": "calculus/limit",
+    "target": "calculus/derivative",
+    "label": "leads to",
+    "description": "calculus/limit helps with calculus/derivative."
+  },
+  {
+    "source": "calculus/derivative",
+    "target": "calculus/limit",
+    "label": "leads to",
+    "description": "calculus/derivative helps with calculus/limit."
+  }
+]

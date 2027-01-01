@@ -1,90 +1,74 @@
-"""Test suite for card parsing, math protection, and loading logic."""
-
-from dataclasses import replace
+"""Card parsing, maths protection and loading."""
 
 import pytest
-from conftest import SITE
-from flash_cards.loader import _protect_math, _parse_card
+
+from flash_cards import create_app
+from flash_cards.loader import _parse_card, _protect_math
 
 
 def test_protect_math_basic():
-    """Verify that backslashes in math are doubled."""
+    """Backslashes in maths are doubled so markdown-it leaves one behind."""
     text = r"Let $x = \frac{1}{2}$ and $y = \sigma^2$."
-    # _protect_math should double the backslashes in $...$ and $$...$$
-    protected = _protect_math(text)
-    assert r"Let $x = \\frac{1}{2}$ and $y = \\sigma^2$." == protected
+    assert _protect_math(text) == r"Let $x = \\frac{1}{2}$ and $y = \\sigma^2$."
 
 
 def test_protect_math_display():
-    """Verify display math protection."""
-    text = "Some math:\n$$\n\\mu = 0\n$$"
-    protected = _protect_math(text)
-    assert "Some math:\n$$\n\\\\mu = 0\n$$" == protected
+    assert _protect_math("Maths:\n$$\n\\mu = 0\n$$") == "Maths:\n$$\n\\\\mu = 0\n$$"
 
 
-def test_parse_card_valid(tmp_path):
-    """Test parsing a valid card."""
-    card_content = """# Test Card
-**Topic:** Calculus
-**Tags:** test, math
-**Author:** Test Author
+def test_card_html_is_escaped(client):
+    from flash_cards import loader
 
----
-
-## Definition
-Testing.
-"""
-    cards_dir = tmp_path / "cards"
-    topic_dir = cards_dir / "calculus"
-    topic_dir.mkdir(parents=True)
-    card_file = topic_dir / "test-card.md"
-    card_file.write_text(card_content, encoding="utf-8")
-
-    site = replace(SITE, root=tmp_path)
-    card = _parse_card(card_file, site)
-    assert card["id"] == "calculus/test-card"
-    assert card["name"] == "Test Card"
-    assert card["topic"] == "Calculus"
-    assert card["tags"] == "test,math"
+    assert "<script>" not in loader._md.render("<script>alert(1)</script>")
 
 
-def test_parse_card_missing_topic(tmp_path):
-    """Verify that missing Topic raises ValueError."""
-    card_content = """# Test Card
-**Tags:** test, math
-
----
-
-## Definition
-Testing.
-"""
-    cards_dir = tmp_path / "cards"
-    topic_dir = cards_dir / "calculus"
-    topic_dir.mkdir(parents=True)
-    card_file = topic_dir / "bad-card.md"
-    card_file.write_text(card_content, encoding="utf-8")
-
-    site = replace(SITE, root=tmp_path)
-    with pytest.raises(ValueError, match=r"Missing '\*\*Topic:\*\*'"):
-        _parse_card(card_file, site)
+def test_parse_card(site):
+    card = _parse_card(site.cards_dir / "algebra/quadratic-equation.md", site)
+    assert card["id"] == "algebra/quadratic-equation"
+    assert card["name"] == "Quadratic Equation"
+    assert card["topic"] == "Algebra"
+    assert card["tags"] == "equations,roots,parabola"
 
 
-def test_parse_card_missing_tags(tmp_path):
-    """Verify that missing Tags raises ValueError."""
-    card_content = """# Test Card
-**Topic:** Calculus
+@pytest.mark.parametrize(
+    ("field", "message"),
+    [("**Topic:**", r"Missing '\*\*Topic:\*\*'"), ("**Tags:**", r"Missing '\*\*Tags")],
+)
+def test_parse_card_missing_field(site, field, message):
+    path = site.cards_dir / "algebra/function.md"
+    lines = path.read_text(encoding="utf-8").splitlines()
+    path.write_text(
+        "\n".join(line for line in lines if not line.startswith(field)),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match=message):
+        _parse_card(path, site)
 
----
 
-## Definition
-Testing.
-"""
-    cards_dir = tmp_path / "cards"
-    topic_dir = cards_dir / "calculus"
-    topic_dir.mkdir(parents=True)
-    card_file = topic_dir / "bad-card.md"
-    card_file.write_text(card_content, encoding="utf-8")
+def test_unknown_topic_stops_startup(site_dir):
+    path = site_dir / "cards/algebra/function.md"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("Algebra", "Alchemy"), encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match=r"Unknown topic 'Alchemy'.*site\.toml"):
+        create_app(site_dir)
 
-    site = replace(SITE, root=tmp_path)
-    with pytest.raises(ValueError, match=r"Missing '\*\*Tags:\*\*'"):
-        _parse_card(card_file, site)
+
+def test_removing_a_topic_invalidates_the_cached_cards(site_dir):
+    create_app(site_dir)
+    toml = site_dir / "site.toml"
+    toml.write_text(
+        toml.read_text(encoding="utf-8").replace('"Logic & Proof"', '"Logic"'),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Unknown topic"):
+        create_app(site_dir)
+
+
+def test_deleted_cards_leave_the_database(site_dir):
+    create_app(site_dir)
+    (site_dir / "cards/algebra/function.md").unlink()
+    client = create_app(site_dir).test_client()
+    assert client.get("/card/algebra/linear-equation").status_code == 200
+    ids = [c["id"] for c in client.get("/search-data.json").get_json()]
+    assert "algebra/function" not in ids

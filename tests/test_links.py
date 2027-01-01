@@ -1,4 +1,4 @@
-"""The URL validator can be limited to one card (no network is used)."""
+"""The link checker (no network is used)."""
 
 import asyncio
 import json
@@ -7,46 +7,44 @@ from typing import Any
 
 import pytest
 
-from scripts import validate_urls
+from flash_cards import links
 
 
 @pytest.fixture
-def checked(tmp_path, monkeypatch):
-    """Two cards' resources, and the list of URLs the validator checks."""
+def checked(site, monkeypatch):
+    """Two cards' resources, and the list of URLs the checker requests."""
     resources = {
         name: {"websites": [{"title": name, "url": f"https://example.com/{name}"}]}
         for name in ("risk/a", "risk/b")
     }
-    path = tmp_path / "resources.json"
-    path.write_text(json.dumps(resources), encoding="utf-8")
-    monkeypatch.setattr(validate_urls, "RESOURCES_PATH", path)
+    site.resources_path.write_text(json.dumps(resources), encoding="utf-8")
     urls = []
 
-    async def check_url(session, semaphore, card_id, category, entry):
+    async def check_url(session, semaphore, card_id, category, entry, unchecked=()):
         urls.append(entry["url"])
         return card_id, category, entry["title"], entry["url"], True
 
-    monkeypatch.setattr(validate_urls, "check_url", check_url)
+    monkeypatch.setattr(links, "check_url", check_url)
     return urls
 
 
-def test_card_checks_only_that_card(checked):
-    assert validate_urls.cli(["--card", "risk/b"]) == 0
+def test_card_checks_only_that_card(site, checked):
+    assert links.run(site, card="risk/b") == 0
     assert checked == ["https://example.com/risk/b"]
 
 
-def test_force_checks_every_card(checked):
-    assert validate_urls.cli(["--force"]) == 0
+def test_force_checks_every_card(site, checked):
+    assert links.run(site, force=True) == 0
     assert len(checked) == 2
 
 
-def test_unknown_card_fails(checked):
-    assert validate_urls.cli(["--card", "risk/missing"]) == 1
+def test_unknown_card_fails(site, checked):
+    assert links.run(site, card="risk/missing") == 1
     assert checked == []
 
 
-def test_changed_checks_only_staged_changes(checked):
-    path = validate_urls.RESOURCES_PATH
+def test_changed_checks_only_staged_changes(site, checked):
+    path = site.resources_path
 
     def git(*arguments):
         identity = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
@@ -57,7 +55,8 @@ def test_changed_checks_only_staged_changes(checked):
             capture_output=True,
         )
 
-    git("init")
+    # The site sits in a subfolder of its repository, as in a multi-site repo.
+    git("init", "..")
     git("add", path.name)
     git("commit", "--no-verify", "-m", "first")
     resources = json.loads(path.read_text(encoding="utf-8"))
@@ -68,7 +67,7 @@ def test_changed_checks_only_staged_changes(checked):
     resources["risk/a"] = {"websites": [{"title": "a", "url": "https://a.test"}]}
     path.write_text(json.dumps(resources), encoding="utf-8")
 
-    assert validate_urls.cli(["--changed"]) == 0
+    assert links.run(site, changed=True) == 0
     assert checked == ["https://c.test"]
 
 
@@ -94,7 +93,7 @@ class FakeSession:
 def check(url, status):
     session: Any = FakeSession(status)
     result = asyncio.run(
-        validate_urls.check_url(
+        links.check_url(
             session,
             asyncio.Semaphore(1),
             "risk/a",
@@ -112,10 +111,25 @@ def test_youtube_video_is_looked_up(status, ok):
     url = "https://www.youtube.com/watch?v=abc"
     assert check(url, status) == (
         ok,
-        [(validate_urls.YOUTUBE_OEMBED, {"url": url, "format": "json"})],
+        [(links.YOUTUBE_OEMBED, {"url": url, "format": "json"})],
     )
 
 
 def test_other_pages_are_requested_directly():
     url = "https://example.com/page"
     assert check(url, 401) == (False, [(url, None)])
+
+
+def test_unchecked_domains_are_not_requested():
+    session: Any = FakeSession(404)
+    result = asyncio.run(
+        links.check_url(
+            session,
+            asyncio.Semaphore(1),
+            "risk/a",
+            "websites",
+            {"title": "t", "url": "https://www.blocks-robots.example/page"},
+            ("blocks-robots.example",),
+        )
+    )
+    assert result[4] and session.requests == []

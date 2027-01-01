@@ -1,17 +1,10 @@
-"""Static site build (``flash_cards/static_site.py``) and the path routes it relies on.
-
-The full build (every page plus the link check) takes about a minute and needs a
-Linux file system (the ``P(A|B)`` tag), so CI runs it as its own step; these tests
-build a representative subset.
-"""
+"""The static build (``flash_cards/static_site.py``) and the path routes it uses."""
 
 import json
 from pathlib import PurePosixPath
 
 import pytest
 
-import flash_cards.db as db
-from conftest import SITE
 from flash_cards.config import topic_slug
 from flash_cards.static_site import (
     MARKER,
@@ -22,40 +15,22 @@ from flash_cards.static_site import (
     url_to_file,
 )
 
-PREFIX = "/flashcards"
+PREFIX = "/cards/demo"
+CARD = "algebra/quadratic-equation"
 
 
 @pytest.fixture
-def card_id(app):
-    with app.app_context():
-        return db.get_all_cards()[0]["id"]
-
-
-@pytest.fixture
-def built(app, tmp_path, card_id):
-    urls = [
-        "/",
-        f"/card/{card_id}",
-        "/tag/30/360",
-        "/topic/derivatives",
-        "/quiz",
-        "/quiz/probability",
-        "/recent",
-        "/random",
-        "/barbie",
-        "/search-data.json",
-    ]
+def built(app, tmp_path):
+    """The whole demo site, which also fails on any link that no file serves."""
     out = tmp_path / "dist"
-    result = build(app, out, PREFIX, urls=urls)
+    result = build(app, out, PREFIX)
     return out, result
 
 
-def test_topic_slug_round_trips():
-    assert topic_slug("Portfolio Theory & Asset Pricing") == (
-        "portfolio-theory-asset-pricing"
-    )
-    assert len(SITE.topic_by_slug) == len(SITE.topics)
-    assert SITE.topic_by_slug["derivatives"] == "Derivatives"
+def test_topic_slug_round_trips(site):
+    assert topic_slug("Logic & Proof") == "logic-proof"
+    assert len(site.topic_by_slug) == len(site.topics)
+    assert site.topic_by_slug["logic-proof"] == "Logic & Proof"
 
 
 @pytest.mark.parametrize(
@@ -64,10 +39,7 @@ def test_topic_slug_round_trips():
         ("/", "index.html"),
         ("/graph", "graph.html"),
         ("/search-data.json", "search-data.json"),
-        (
-            "/card/derivatives/black-scholes-equation",
-            "card/derivatives/black-scholes-equation.html",
-        ),
+        (f"/card/{CARD}", f"card/{CARD}.html"),
         ("/tag/P%26L%20attribution", "tag/P&L attribution.html"),
         ("/tag/30/360", "tag/30/360.html"),
     ],
@@ -84,45 +56,61 @@ def test_url_to_file_rejects_unsafe_names(url):
 
 def test_page_urls_cover_every_card_tag_and_topic(app):
     urls = page_urls(app)
-    with app.app_context():
-        cards = db.get_all_cards()
     assert len(urls) == len(set(urls))
-    for c in cards[:: max(1, len(cards) // 20)]:
-        assert f"/card/{c['id']}" in urls
-        assert f"/path/{c['id']}" in urls
-    assert "/tag/30/360" in urls
-    assert "/topic/portfolio-theory-asset-pricing" in urls
-    assert "/quiz/probability" in urls
-    for fixed in ("/", "/graph", "/formulas", "/recent", "/quiz", "/random"):
-        assert fixed in urls
+    for expected in (
+        f"/card/{CARD}",
+        f"/path/{CARD}",
+        "/tag/d/dx",
+        "/topic/logic-proof",
+        "/quiz/algebra",
+        "/",
+        "/graph",
+        "/formulas",
+        "/recent",
+        "/quiz",
+        "/random",
+    ):
+        assert expected in urls
 
 
-def test_build_writes_prefixed_pages(built, card_id):
+def test_build_writes_prefixed_pages(built):
     out, result = built
-    assert result.pages == 10
+    assert result.pages > 7
     assert (out / MARKER).is_file()
     index = (out / "index.html").read_text(encoding="utf-8")
     assert f'href="{PREFIX}/card/' in index
     assert f'href="{PREFIX}/static/style.css?v=' in index
-    card = (out / f"card/{card_id}.html").read_text(encoding="utf-8")
+    card = (out / f"card/{CARD}.html").read_text(encoding="utf-8")
     assert f'href="{PREFIX}/topic/' in card  # breadcrumb uses the path route
-    assert (out / "tag/30/360.html").is_file()
+    assert (out / "tag/d/dx.html").is_file()
     assert (out / "static/style.css").is_file()
     assert json.loads((out / "recent.json").read_text(encoding="utf-8"))
     assert json.loads((out / "search-data.json").read_text(encoding="utf-8"))
 
 
+def test_pages_take_everything_specific_from_the_site(built):
+    out, _ = built
+    card = (out / f"card/{CARD}.html").read_text(encoding="utf-8")
+    assert "Quadratic Equation — Demo Cards" in card
+    assert "'demo:visited_cards'" in card
+    assert 'const FC_STORAGE_PREFIX = "demo:";' in card
+    quiz = (out / "quiz/algebra.html").read_text(encoding="utf-8")
+    assert "'demo:quiz_known'" in quiz
+    for page in out.rglob("*.html"):
+        assert "Quant" not in page.read_text(encoding="utf-8"), page
+
+
 def test_build_writes_browser_stand_ins(built):
     out, _ = built
-    assert "goRandom()" in (out / "random.html").read_text(encoding="utf-8")
+    assert "goRandom" in (out / "random.html").read_text(encoding="utf-8")
     assert "theme=barbie" in (out / "barbie.html").read_text(encoding="utf-8")
     not_found = (out / "404.html").read_text(encoding="utf-8")
     assert "slug-matches" in not_found and "Card not found" in not_found
     # Old ?tag= / ?topic= links are forwarded to the path pages.
     index = (out / "index.html").read_text(encoding="utf-8")
-    assert "URLSearchParams" in index and f"{PREFIX}/topic/derivatives" in index
+    assert "URLSearchParams" in index and f"{PREFIX}/topic/calculus" in index
     quiz = (out / "quiz.html").read_text(encoding="utf-8")
-    assert f"{PREFIX}/quiz/probability" in quiz
+    assert f"{PREFIX}/quiz/algebra" in quiz
     assert "data-date=" in (out / "recent.html").read_text(encoding="utf-8")
 
 
@@ -139,13 +127,11 @@ def test_build_leaves_the_live_app_unchanged(app, built, client):
     assert "URLSearchParams" not in client.get("/").data.decode()
 
 
-def test_missing_links_are_reported(built, card_id):
+def test_missing_links_are_reported(built):
     out, _ = built
+    (out / "graph.html").unlink()
     missing = find_missing_links(out, PREFIX)
-    assert f"{PREFIX}/graph" in missing  # linked from the nav, not built here
-    assert f"{PREFIX}/card/{card_id}" not in missing
-    assert f"{PREFIX}/tag/30/360" not in missing
-    assert f"{PREFIX}/" not in missing
+    assert missing == [f"{PREFIX}/graph"]
 
 
 def test_build_fails_on_a_non_200_page(app, tmp_path):
@@ -161,14 +147,14 @@ def test_build_refuses_a_foreign_directory(app, tmp_path):
 
 
 def test_topic_and_quiz_path_routes(client):
-    page = client.get("/topic/derivatives")
+    page = client.get("/topic/calculus")
     assert page.status_code == 200
     assert 'id="topic-1" open' in page.data.decode()
     assert client.get("/topic/not-a-topic").status_code == 404
-    assert client.get("/quiz/probability").status_code == 200
+    assert client.get("/quiz/algebra").status_code == 200
     assert client.get("/quiz/not-a-topic").status_code == 404
-    assert 'href="/quiz/probability"' in client.get("/quiz").data.decode()
+    assert 'href="/quiz/algebra"' in client.get("/quiz").data.decode()
 
 
 def test_tag_with_a_slash_has_a_page(client):
-    assert client.get("/tag/30/360").status_code == 200
+    assert client.get("/tag/d/dx").status_code == 200

@@ -1,0 +1,10 @@
+{
+  "\\mathbb{R}": {
+    "symbol": "\\mathbb{R}",
+    "meaning": "the real numbers"
+  },
+  "\\lim": {
+    "symbol": "\\lim",
+    "meaning": "limit"
+  }
+}

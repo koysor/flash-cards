@@ -1,14 +1,13 @@
-#!/usr/bin/env python3
-"""Update the stats line and per-topic card counts in README.md."""
+"""Update the stats line and per-topic card counts in a site's README.md.
+
+The README needs a line ``N cards · N topics · N concept connections`` and may
+have a table with rows ``| Topic | N | …``.  A site without a README is skipped.
+"""
 
 import json
 import re
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-README = ROOT / "README.md"
-CARDS_DIR = ROOT / "cards"
-EDGES_FILE = ROOT / "edges.json"
+from flash_cards.config import Site
 
 TOPIC_RE = re.compile(r"^\*\*Topic:\*\*\s*(.+)$", re.MULTILINE)
 ROW_RE = re.compile(r"^\| ([^|]+?) \| \d+ \| ", re.MULTILINE)
@@ -18,12 +17,16 @@ STATS_RE = re.compile(
 )
 
 
-def main() -> None:
-    cards = list(CARDS_DIR.rglob("*.md"))
+def update(site: Site) -> None:
+    readme = site.root / "README.md"
+    if not readme.is_file():
+        print(f"No README.md in {site.root} — nothing to update")
+        return
+    cards = list(site.cards_dir.rglob("*.md"))
     topics = {p.parent.name for p in cards}
     edges = (
-        json.loads(EDGES_FILE.read_text(encoding="utf-8"))
-        if EDGES_FILE.exists()
+        json.loads(site.edges_path.read_text(encoding="utf-8"))
+        if site.edges_path.exists()
         else []
     )
 
@@ -37,7 +40,7 @@ def main() -> None:
         if m:
             counts[m.group(1).strip()] = counts.get(m.group(1).strip(), 0) + 1
 
-    text = README.read_text(encoding="utf-8")
+    text = readme.read_text(encoding="utf-8")
     listed = set(ROW_RE.findall(text))
     for topic in sorted(set(counts) - listed):
         print(
@@ -56,13 +59,9 @@ def main() -> None:
         return
 
     updated = STATS_RE.sub(new_line, text)
-    if updated == README.read_text(encoding="utf-8"):
+    if updated == readme.read_text(encoding="utf-8"):
         print(f"README stats already up to date: {new_line}")
         return
 
-    README.write_text(updated, encoding="utf-8")
+    readme.write_text(updated, encoding="utf-8")
     print(f"README stats updated: {new_line}")
-
-
-if __name__ == "__main__":
-    main()

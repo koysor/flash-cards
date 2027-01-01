@@ -1,30 +1,22 @@
-"""Validate all URLs in resources.json.
+"""Check every URL in a site's ``resources.json``.
 
 Sends async HEAD requests (falling back to GET on 405) to every URL.
 YouTube videos and playlists are looked up through YouTube's oEmbed endpoint
 instead, because the page of a removed video still returns 200 OK.
 
-Exits non-zero if any URL is unreachable, which blocks the commit.
-
-Usage::
-
-    validate_urls.py                    # every URL, if resources.json is staged
-    validate_urls.py --force            # every URL
-    validate_urls.py --card risk/x      # one card's URLs
-    validate_urls.py --changed          # cards changed in the staged resources.json
+A site lists hosts that block automated requests under ``unchecked_domains`` in
+``site.toml``; their links are not requested.
 """
 
-import argparse
 import asyncio
 import json
 import subprocess
-import sys
-from pathlib import Path
 from urllib.parse import urlparse
 
 import aiohttp
 
-RESOURCES_PATH = Path(__file__).resolve().parent.parent / "resources.json"
+from flash_cards.config import Site
+
 CONCURRENCY = 20
 # Wikipedia answers 429 when hit with the full concurrency, so cap each host.
 HOST_CONCURRENCY = 4
@@ -40,17 +32,15 @@ def _host_semaphore(host: str) -> asyncio.Semaphore:
 
 
 TIMEOUT = aiohttp.ClientTimeout(total=20)
-USER_AGENT = (
-    "Mozilla/5.0 (compatible; URLValidator/1.0; "
-    "+https://github.com/koysor/quant-finance-flash-cards)"
-)
+ENGINE_URL = "https://github.com/koysor/flash-cards"
 
 
-def resources_staged() -> bool:
-    """Return True if resources.json is in the git staging area."""
+def resources_staged(site: Site) -> bool:
+    """Return True if the site's resources.json is in the git staging area."""
     try:
         result = subprocess.run(
-            ["git", "diff", "--cached", "--name-only"],
+            ["git", "diff", "--cached", "--name-only", "--relative"],
+            cwd=site.root,
             capture_output=True,
             text=True,
             check=True,
@@ -61,7 +51,7 @@ def resources_staged() -> bool:
         return True
 
 
-def staged_changes() -> dict:
+def staged_changes(site: Site) -> dict:
     """
     Cards whose entry in the staged resources.json differs from the last commit.
 
@@ -71,8 +61,8 @@ def staged_changes() -> dict:
 
     def committed(revision: str) -> dict:
         result = subprocess.run(
-            ["git", "show", f"{revision}:{RESOURCES_PATH.name}"],
-            cwd=RESOURCES_PATH.parent,
+            ["git", "show", f"{revision}:./{site.resources_path.name}"],
+            cwd=site.root,
             capture_output=True,
             encoding="utf-8",
         )
@@ -104,19 +94,14 @@ async def check_url(
     card_id: str,
     category: str,
     entry: dict,
+    unchecked: tuple[str, ...] = (),
 ) -> tuple[str, str, str, str, bool]:
     """Check a single URL. Returns (card_id, category, title, url, ok)."""
     url = entry["url"]
     title = entry["title"]
 
-    # Domains that block automated requests regardless of method — treat as always OK.
-    SKIP_DOMAINS = (
-        "www.investopedia.com",
-        "financeunlocked.com",
-        "link.springer.com",
-    )
     host = (urlparse(url).hostname or "").lower()
-    if any(host == d or host.endswith("." + d) for d in SKIP_DOMAINS):
+    if any(host == d or host.endswith("." + d) for d in unchecked):
         return card_id, category, title, url, True
 
     youtube = _is_youtube_item(url)
@@ -152,10 +137,14 @@ async def check_url(
     return card_id, category, title, url, ok
 
 
-async def main(resources: dict) -> int:
+async def check_all(resources: dict, site: Site) -> int:
+    """Check every URL in *resources* and report; return the exit status."""
     tasks = []
     semaphore = asyncio.Semaphore(CONCURRENCY)
-    headers = {"User-Agent": USER_AGENT}
+    agent = (
+        f"Mozilla/5.0 (compatible; URLValidator/1.0; +{site.repository or ENGINE_URL})"
+    )
+    headers = {"User-Agent": agent}
 
     async with aiohttp.ClientSession(headers=headers, timeout=TIMEOUT) as session:
         for card_id, sections in resources.items():
@@ -168,7 +157,14 @@ async def main(resources: dict) -> int:
                     if not isinstance(entry, dict) or "url" not in entry:
                         continue
                     tasks.append(
-                        check_url(session, semaphore, card_id, category, entry)
+                        check_url(
+                            session,
+                            semaphore,
+                            card_id,
+                            category,
+                            entry,
+                            site.unchecked_domains,
+                        )
                     )
 
         results = await asyncio.gather(*tasks)
@@ -188,47 +184,33 @@ async def main(resources: dict) -> int:
     return 0
 
 
-def cli(arguments: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="Check the URLs in resources.json.")
-    parser.add_argument(
-        "--force",
-        action="store_true",
-        help="check even if resources.json is not staged",
-    )
-    scope = parser.add_mutually_exclusive_group()
-    scope.add_argument(
-        "--card",
-        metavar="ID",
-        help="check one card's URLs only, e.g. derivatives/margrabe-formula",
-    )
-    scope.add_argument(
-        "--changed",
-        action="store_true",
-        help="check only the cards changed in the staged resources.json",
-    )
-    options = parser.parse_args(arguments)
+def run(
+    site: Site, *, force: bool = False, card: str | None = None, changed: bool = False
+) -> int:
+    """
+    Check the site's links and return the process exit status.
 
-    if options.changed:
-        resources = staged_changes()
+    With *changed*, only the cards changed in the staged ``resources.json``.
+    Otherwise *card* limits the check to one card, and without *card* or *force*
+    nothing is checked unless ``resources.json`` is staged.
+    """
+    if changed:
+        resources = staged_changes(site)
         print(f"Checking the links of {len(resources)} changed card(s)")
     else:
         # Naming a card is an explicit request, so it ignores git staging.
-        if options.card is None and not options.force and not resources_staged():
+        if card is None and not force and not resources_staged(site):
             print("resources.json not staged — skipping URL validation")
             return 0
         try:
-            resources = json.loads(RESOURCES_PATH.read_text(encoding="utf-8"))
+            resources = json.loads(site.resources_path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as error:
             print(f"Error reading resources.json: {error}")
             return 1
-        if options.card is not None:
-            if options.card not in resources:
-                print(f"No resources for card '{options.card}' in resources.json")
+        if card is not None:
+            if card not in resources:
+                print(f"No resources for card '{card}' in resources.json")
                 return 1
-            resources = {options.card: resources[options.card]}
+            resources = {card: resources[card]}
 
-    return asyncio.run(main(resources))
-
-
-if __name__ == "__main__":
-    sys.exit(cli(sys.argv[1:]))
+    return asyncio.run(check_all(resources, site))

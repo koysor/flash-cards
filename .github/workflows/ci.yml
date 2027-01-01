@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Lint, format check, type check and test
+        run: |
+          uv sync --locked
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run ty check
+          uv run pytest -q
+
+  # A real site, to catch breakages before a release reaches it.
+  quant-site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/checkout@v7
+        with:
+          repository: koysor/quant-finance-flash-cards
+          path: quant-site
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Check and build the quant finance site with this engine
+        run: |
+          uv sync --locked --no-dev
+          uv run --no-sync flash-cards check quant-site
+          uv run --no-sync flash-cards build quant-site --out "$RUNNER_TEMP/dist"

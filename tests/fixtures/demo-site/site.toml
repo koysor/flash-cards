@@ -1,0 +1,21 @@
+# A small site for the engine's tests.  It also shows every setting.
+
+id = "demo"
+name = "Demo Flash Cards"
+short_name = "Demo Cards"
+description = "A small site used to test the flash card engine."
+card_description = "A demo flash card."
+url_prefix = "/cards/demo"
+repository = "https://example.com/demo"
+unchecked_domains = ["blocks-robots.example"]
+
+[sections]
+required = ["Definition", "Key Formula", "Example", "Remember"]
+summary = "Definition"
+formula = "Key Formula"
+
+[topics]
+"Algebra" = "#3b82f6"
+"Calculus" = "#f59e0b"
+"Geometry" = "#10b981"
+"Logic & Proof" = "#a855f7"
