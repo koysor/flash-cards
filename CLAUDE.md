@@ -32,6 +32,7 @@ sites are the static render of that app.
 | `config.py` | Reads and validates `site.toml`; the site's file locations |
 | `__init__.py` | `create_app(site_folder)`: load cards and edges, register routes |
 | `loader.py` | Parses cards (regex metadata, markdown-it body, protected maths) |
+| `assets.py` | Diagrams in a site's `assets/`: card links to them, and their addresses |
 | `db.py` | All SQL; `configure()` points it at a site |
 | `routes.py` | All pages |
 | `static_site.py` | Requests every page through the test client and writes files |
@@ -44,6 +45,8 @@ sites are the static render of that app.
   when the engine's Python files, the sidebar JSON or the topic list change.
 - **Templates are dedented** at compile time: never put `<pre>` or `<textarea>`
   directly in a template, and do not turn on `trim_blocks`.
+- **Images in card HTML** are stored as `asset:<name>`. A route that puts card
+  HTML on a page passes it through `with_asset_urls()`.
 - **Static build:** query strings cannot select a file, so link to path routes
   (`/topic/<slug>`). Every new page must be reachable from `page_urls()` and
   built with `url_for`, so that a URL prefix works.

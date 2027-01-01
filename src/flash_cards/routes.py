@@ -15,6 +15,7 @@ GET  /quiz/<slug>               The quiz for one topic (same page as ``/quiz?top
 GET  /formulas                  Aggregated Key Formula sections from every card.
 GET  /recent                    Reverse-chronological card list (accepts ?start= / ?end=).
 GET  /random                    Redirect to a randomly selected card.
+GET  /assets/<path:filename>    An image from the site's ``assets/`` folder.
 
 Static build
 ------------
@@ -51,11 +52,13 @@ from flask import (
     redirect,
     render_template,
     request,
+    send_from_directory,
     session,
     url_for,
 )
 from flask.typing import ResponseReturnValue
 
+from flash_cards.assets import with_asset_urls
 from flash_cards.extensions import current_site, edge_edit_enabled
 from flash_cards.db import (
     delete_edge,
@@ -225,6 +228,12 @@ def barbie_theme() -> ResponseReturnValue:
     return resp
 
 
+@bp.get("/assets/<path:filename>")
+def asset(filename: str) -> Response:
+    """Serve a diagram; the static build copies the folder instead."""
+    return send_from_directory(current_site().assets_dir, filename)
+
+
 @bp.get("/search-data.json")
 def search_data_json_view() -> Response:
     """
@@ -371,7 +380,7 @@ def card_detail(card_id: str) -> ResponseReturnValue:
 
     return render_template(
         "card.html",
-        card=card,
+        card={**card, "html_content": with_asset_urls(card["html_content"])},
         outgoing=outgoing,
         incoming=incoming,
         prev_card=prev_card,
@@ -448,7 +457,7 @@ def formulas() -> str:
         m = formula_re.search(card["html_content"])
         if not m:
             continue
-        formula_html = m.group(1) + m.group(2)
+        formula_html = with_asset_urls(m.group(1) + m.group(2))
         grouped.setdefault(card["topic"], []).append(
             {
                 "name": card["name"],
@@ -568,8 +577,8 @@ def _render_quiz(topic: str) -> str:
                 {
                     "id": c["id"],
                     "name": c["name"],
-                    "definition": d.group(1) if d else "",
-                    "formula": (f.group(1) + f.group(2)) if f else "",
+                    "definition": with_asset_urls(d.group(1)) if d else "",
+                    "formula": with_asset_urls(f.group(1) + f.group(2)) if f else "",
                 }
             )
         if not items:

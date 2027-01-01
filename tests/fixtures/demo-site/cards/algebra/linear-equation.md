@@ -19,6 +19,8 @@ $$y = mx + c$$
 
 $y = 2x + 1$ has gradient $2$.
 
+![A straight line with a positive gradient](../../assets/algebra/line.svg)
+
 ## Remember
 
 Say it in your own words.

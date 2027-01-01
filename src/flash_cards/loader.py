@@ -35,12 +35,15 @@ import datetime
 import hashlib
 import json
 import re
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 from flask import Flask
 from markdown_it import MarkdownIt
+from markdown_it.token import Token
 
+from flash_cards.assets import asset_name, is_external, stored_src
 from flash_cards.config import Site
 from flash_cards.db import (
     delete_card,
@@ -208,6 +211,38 @@ def _restore_math(html: str) -> str:
     return html.replace(_MATH_UNDERSCORE_PLACEHOLDER, "_")
 
 
+def _images(tokens: list[Token]) -> Iterator[Token]:
+    for token in tokens:
+        if token.type == "image":
+            yield token
+        yield from _images(token.children or [])
+
+
+def parse_images(text: str) -> list[tuple[str, str]]:
+    """The ``(source, description)`` of every image in a card's Markdown."""
+    return [
+        (_restore_math(str(image.attrGet("src"))), image.content.strip())
+        for image in _images(_md.parse(_protect_math(text)))
+    ]
+
+
+def _render(text: str, path: Path, site: Site) -> str:
+    """Card Markdown as HTML, with the site's own images marked for the routes."""
+    env: dict[str, Any] = {}
+    tokens = _md.parse(_protect_math(text), env)
+    for image in _images(tokens):
+        src = _restore_math(str(image.attrGet("src")))
+        if is_external(src):
+            continue  # left as written; "flash-cards check" rejects it
+        name = asset_name(src, path, site)
+        if name is None:
+            raise ValueError(
+                f"Image '{src}' in {path} is not in the site's assets/ folder"
+            )
+        image.attrSet("src", stored_src(name))
+    return _restore_math(_md.renderer.render(tokens, _md.options, env))
+
+
 def _parse_card(
     path: Path,
     site: Site,
@@ -279,7 +314,7 @@ def _parse_card(
 
     # Strip metadata lines before rendering so they do not appear in the HTML.
     rendered_text = _METADATA_RE.sub("", text).strip()
-    html_content = _restore_math(_md.render(_protect_math(rendered_text)))
+    html_content = _render(rendered_text, path, site)
 
     notation = extract_notation(text, notation_dict) if notation_dict else []
     key_terms = extract_key_terms(text, key_terms_dict) if key_terms_dict else []

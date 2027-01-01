@@ -10,7 +10,9 @@ import json
 import re
 from pathlib import Path
 
+from flash_cards.assets import IMAGE_SUFFIXES, asset_name, is_external
 from flash_cards.config import Site
+from flash_cards.loader import parse_images
 
 MAX_SECTION_WORDS = 150
 MIN_TAGS, MAX_TAGS = 3, 6
@@ -57,8 +59,31 @@ def _missing_sections(text: str, site: Site) -> list[str]:
     return missing
 
 
-def check_card(text: str, site: Site) -> tuple[list[str], list[str]]:
-    """Return ``(errors, warnings)`` for the Markdown source of one card."""
+def _check_images(text: str, card: Path, site: Site) -> tuple[list[str], list[str]]:
+    errors: list[str] = []
+    warnings: list[str] = []
+    for src, description in parse_images(text):
+        name = None if is_external(src) else asset_name(src, card, site)
+        if name is None:
+            errors.append(f"image '{src}' is not a file in the site's assets/ folder")
+        elif not name.lower().endswith(IMAGE_SUFFIXES):
+            errors.append(f"image '{src}' is not one of {', '.join(IMAGE_SUFFIXES)}")
+        elif not (site.assets_dir / name).is_file():
+            errors.append(f"image '{src}' does not exist")
+        if not description:
+            warnings.append(f"image '{src}' has no description")
+    return errors, warnings
+
+
+def check_card(
+    text: str, site: Site, path: Path | None = None
+) -> tuple[list[str], list[str]]:
+    """
+    Return ``(errors, warnings)`` for the Markdown source of one card.
+
+    Images are linked relative to the card file *path*, by default one in a
+    topic folder of ``cards/``.
+    """
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -111,7 +136,9 @@ def check_card(text: str, site: Site) -> tuple[list[str], list[str]]:
         if words > MAX_SECTION_WORDS:
             warnings.append(f"'{heading}' has {words} words")
 
-    return errors, warnings
+    card = path or site.cards_dir / "topic" / "card.md"
+    image_errors, image_warnings = _check_images(text, card, site)
+    return errors + image_errors, warnings + image_warnings
 
 
 def check_edges(site: Site) -> list[str]:
@@ -148,7 +175,7 @@ def run(site: Site, targets: list[Path]) -> int:
 
     failed = warned = 0
     for path in paths:
-        errors, warnings = check_card(path.read_text(encoding="utf-8"), site)
+        errors, warnings = check_card(path.read_text(encoding="utf-8"), site, path)
         failed += bool(errors)
         warned += bool(warnings)
         # Warnings across the whole collection would bury the errors.

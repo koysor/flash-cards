@@ -11,7 +11,8 @@ includes the prefix the site is served under.
 File layout: ``/`` → ``index.html``; ``/a/b`` → ``a/b.html``; URLs ending in
 ``.json`` keep their name.  The server maps a request for ``/a/b`` to
 ``a/b.html`` (Caddy: ``try_files {path} {path}.html``).  ``404.html`` is the
-not-found page, and ``flash_cards/static`` is copied to ``static/``.
+not-found page, ``flash_cards/static`` is copied to ``static/`` and the site's
+``assets/`` to ``assets/``.
 
 No compressed copies are written: Caddy's ``encode`` compresses on the fly
 (about 14 ms for the 2.3 MB graph page), and its ``precompressed`` option makes
@@ -187,6 +188,9 @@ def build(
 
     if app.static_folder:
         shutil.copytree(app.static_folder, out / "static")
+    assets = app.config["SITE"].assets_dir
+    if assets.is_dir():
+        shutil.copytree(assets, out / "assets", ignore=shutil.ignore_patterns(".*"))
 
     if full:
         result.missing_links = find_missing_links(out, prefix or "")
