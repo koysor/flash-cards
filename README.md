@@ -39,6 +39,15 @@ Each takes a site folder, which defaults to the current directory.
 | `flash-cards update-stats [SITE]` | Card and topic counts in the site's `README.md` |
 | `flash-cards install-hooks [SITE ...]` | Git pre-commit hook that runs the last two |
 
+Two environment variables change how `serve` behaves: `PORT` sets the port, and
+`ALLOW_EDGE_EDIT=1` adds a button on card pages that removes a link from
+`edges.json`. `build` refuses to run with the second set.
+
+`update-stats` rewrites a line of the site's `README.md` that reads
+`N cards · N topics · N concept connections`, and the counts in any table rows
+of the form `| Topic name | N | … |`. Start a new README with the line in place,
+with any numbers.
+
 ## Site folder
 
 ```text
@@ -88,7 +97,9 @@ every setting.
 ## Definition
 ```
 
-The sections that follow are those in `site.toml`. `Created` is optional and
+The sections that follow are those in `site.toml`, in that order. The app will
+not start without the title, `Topic` and `Tags`; `check` also requires `Author`
+and the `---` line. `Created` is optional, orders the recent cards page and
 falls back to the file's modification time. Use `$...$` and `$$...$$` for maths.
 
 ### AUTHORING.md
@@ -97,6 +108,17 @@ The engine does not read this file. It tells people, and AI tools that write or
 review cards, what only this site knows: the audience and the level to pitch at,
 the language and spelling, what each section should do, how to choose tags and
 word edge descriptions, and which sources to prefer for links.
+
+## Card skills for Claude Code
+
+The `koysor-skills` plugin in
+[repo-tools](https://github.com/koysor/repo-tools#shared-claude-code-skills-koysor-skills-plugin)
+has skills that write, review and check cards in any site folder:
+
+```bash
+claude plugin marketplace add koysor/repo-tools
+claude plugin install koysor-skills@repo-tools --scope user
+```
 
 ## Deploy a site
 
@@ -157,6 +179,6 @@ uv run ruff check . && uv run ruff format --check . && uv run ty check
 uv run flash-cards serve tests/fixtures/demo-site --debug
 ```
 
-CI also checks and builds the
-[quant finance flash cards](https://github.com/koysor/quant-finance-flash-cards)
+CI also runs the deploy workflow's build on the demo site, and checks and builds
+the [quant finance flash cards](https://github.com/koysor/quant-finance-flash-cards),
 with each change.

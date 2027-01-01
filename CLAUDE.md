@@ -51,6 +51,10 @@ sites are the static render of that app.
   page, so read page-provided values defensively (`fcUrl()`, `VISITED_KEY`).
 - Request database connections are read-only unless `ALLOW_EDGE_EDIT=1`.
 
+Outside `src/`, `.github/workflows/deploy-site.yml` is the reusable workflow that
+sites deploy with. CI runs its build job on the demo site; its publish job only
+runs when a site calls it.
+
 ## Tests
 
 Tests use `tests/fixtures/demo-site/`, copied afresh for each test. Do not make
