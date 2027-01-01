@@ -34,6 +34,7 @@ sites are the static render of that app.
 | `loader.py` | Parses cards (regex metadata, markdown-it body, protected maths) |
 | `assets.py` | Diagrams in a site's `assets/`: card links to them, and their addresses |
 | `quiz.py` | The quiz's question or blanked summary, and closed answers on card pages |
+| `seo.py` | Descriptions, titles, breadcrumbs and the sitemap's pages |
 | `db.py` | All SQL; `configure()` points it at a site |
 | `routes.py` | All pages |
 | `static_site.py` | Requests every page through the test client and writes files |

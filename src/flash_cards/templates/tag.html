@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 
-{% block title %}{{ tag }} — {{ site.name }}{% endblock %}
+{% block title %}{{ tag }} flash cards — {{ site.name }}{% endblock %}
+{% set page_description = card_count ~ " flash card" ~ ("s" if card_count != 1) ~ " tagged " ~ tag ~ "." %}
+{% block indexing %}{% if not indexable %}<meta name="robots" content="noindex">{% else %}{{ super() }}{% endif %}{% endblock %}
 
 {% block content %}
 <div class="page-header">

@@ -28,6 +28,7 @@ CONFIG_NAME = "site.toml"
 #: Colour for a topic that is not listed in ``site.toml``.
 DEFAULT_COLOUR = "#4f9ef8"
 
+_BASE_URL_RE = re.compile(r"https?://[A-Za-z0-9.-]+(?::\d+)?")
 _ID_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 # The prefix is written into JavaScript strings, so keep it to safe characters.
 _STORAGE_PREFIX_RE = re.compile(r"[a-z0-9_:-]*")
@@ -64,6 +65,13 @@ class Site:
     card_description: str
     #: Path the static build is served under, such as ``/flashcards``.
     url_prefix: str
+    #: Where the site is published, such as ``https://example.org``; with it,
+    #: pages get canonical links and the build writes a sitemap.
+    base_url: str
+    #: Image in ``assets/`` shown when a page is shared; may be empty.
+    share_image: str
+    #: Topic name → a few sentences shown at the top of its page.
+    topic_intros: dict[str, str]
     #: Prepended to the browser storage keys that record a reader's progress, so
     #: that sites sharing a domain do not share it.
     storage_prefix: str
@@ -185,6 +193,28 @@ def load_site(root: str | PathLike[str]) -> Site:
         if other != topic:
             raise ValueError(f"{path}: topics '{other}' and '{topic}' share a URL slug")
 
+    base_url = data.get("base_url", "")
+    if not isinstance(base_url, str) or (
+        base_url and not _BASE_URL_RE.fullmatch(base_url)
+    ):
+        raise ValueError(
+            f"{path}: 'base_url' must be like 'https://example.org', with no path"
+        )
+
+    share_image = data.get("share_image", "")
+    if not isinstance(share_image, str) or (
+        share_image and not (root / "assets" / share_image).is_file()
+    ):
+        raise ValueError(f"{path}: 'share_image' must name a file in assets/")
+
+    intros = data.get("topic_intros", {})
+    if not isinstance(intros, dict):
+        raise ValueError(f"{path}: '[topic_intros]' must map topics to text")
+    for topic in intros:
+        if topic not in topics:
+            raise ValueError(f"{path}: '[topic_intros]' has no topic '{topic}'")
+        require(intros, topic)
+
     unchecked = data.get("unchecked_domains", [])
     if not isinstance(unchecked, list) or not all(
         isinstance(d, str) for d in unchecked
@@ -199,6 +229,9 @@ def load_site(root: str | PathLike[str]) -> Site:
         description=require(data, "description"),
         card_description=require(data, "card_description"),
         url_prefix=data.get("url_prefix", ""),
+        base_url=base_url,
+        share_image=share_image,
+        topic_intros=dict(intros),
         storage_prefix=storage_prefix,
         required_sections=tuple(required),
         summary_section=require(sections, "summary"),

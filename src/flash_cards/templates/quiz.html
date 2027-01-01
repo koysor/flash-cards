@@ -2,9 +2,8 @@
 
 {% block title %}Quiz — {{ site.short_name }}{% endblock %}
 
-{% block meta %}
-<meta name="description" content="Self-test mode: answer a question or name a concept, then reveal the answer.">
-{% endblock %}
+{% set page_description = "Self-test mode: answer a question or name a concept, then reveal the answer." %}
+{% block indexing %}<meta name="robots" content="noindex">{% endblock %}
 
 {% block head_extra %}
 {% set topic_endpoint = 'main.quiz_topic' %}

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
-{% block title %}Cards — {{ site.name }}{% endblock %}
+{% block title %}{% if active_topic %}{{ active_topic }} flash cards — {% endif %}{{ site.name }}{% endblock %}
+{% if topic_intro %}{% set page_description = topic_intro %}{% endif %}
 
 {% block head_extra %}
 {% set topic_endpoint = 'main.topic_page' %}
@@ -9,7 +10,10 @@
 
 {% block content %}
 <div class="page-header">
-  <h1>Flash Cards</h1>
+  <h1>{% if active_topic %}{{ active_topic }} {% endif %}Flash Cards</h1>
+  {% if topic_intro %}
+  <p class="topic-intro">{{ topic_intro }}</p>
+  {% endif %}
   <div class="stats-bar">
     <span>{{ site_stats.card_count }} cards</span>
     <span class="stats-sep">·</span>

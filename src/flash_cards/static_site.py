@@ -9,7 +9,7 @@ browser-side stand-ins (see ``flash_cards/routes.py``).  Requests carry
 includes the prefix the site is served under.
 
 File layout: ``/`` → ``index.html``; ``/a/b`` → ``a/b.html``; URLs ending in
-``.json`` keep their name.  The server maps a request for ``/a/b`` to
+``.json`` keep their name, as does ``sitemap.xml``.  The server maps a request for ``/a/b`` to
 ``a/b.html`` (Caddy: ``try_files {path} {path}.html``).  ``404.html`` is the
 not-found page, ``flash_cards/static`` is copied to ``static/`` and the site's
 ``assets/`` to ``assets/``.
@@ -182,6 +182,10 @@ def build(
         with app.test_request_context():
             recent_url = url_for("main.recent", format="json")
         _write(out, PurePosixPath("recent.json"), fetch(recent_url))
+        if app.config["SITE"].base_url:
+            with app.test_request_context():
+                sitemap_url = url_for("main.sitemap")
+            _write(out, PurePosixPath("sitemap.xml"), fetch(sitemap_url))
         _write(out, PurePosixPath("404.html"), fetch("/__static-build-404__", 404))
     finally:
         app.config["STATIC_BUILD"] = False
