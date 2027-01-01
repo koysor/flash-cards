@@ -30,6 +30,15 @@ jobs:
           uv run ty check
           uv run pytest -q
 
+  # The workflow sites deploy with, run on the demo site without publishing.
+  deploy-workflow:
+    uses: ./.github/workflows/deploy-site.yml
+    with:
+      name: demo
+      site: tests/fixtures/demo-site
+      remote_dir: demo-site
+      live_url: https://example.invalid/
+
   # A real site, to catch breakages before a release reaches it.
   quant-site:
     runs-on: ubuntu-latest

@@ -58,7 +58,9 @@ them depend on a real site's content.
 
 ## Releasing
 
-Sites pin a tag. Bump `version` in `pyproject.toml`, run `uv lock`, merge to
-`main`, wait for CI (which builds a real site), then tag `vX.Y.Z` and push the
-tag. Changing a `site.toml` setting or a command in a way sites must react to is
-a new major version.
+Sites pin a tag, both as a dependency and to call
+`.github/workflows/deploy-site.yml`. Bump `version` in `pyproject.toml`, run
+`uv lock`, merge to `main`, wait for CI (which builds a real site), then tag
+`vX.Y.Z` and push the tag. Changing a `site.toml` setting, a command, or an
+input or secret of `deploy-site.yml` in a way sites must react to is a new
+major version.
