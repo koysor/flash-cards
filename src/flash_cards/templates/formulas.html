@@ -55,3 +55,46 @@
   {% endif %}
 </div>
 {% endblock %}
+
+{% block page_scripts %}
+<script>
+/* Rather than scroll sideways, a card with something wide takes the whole row,
+   and a formula still too wide for that is shrunk, though not past reading. */
+(function () {
+  const SMALLEST = 0.7;
+  const cards = [...document.querySelectorAll('.formula-card')];
+  const formulas = card => [...card.querySelectorAll('.katex-display')];
+  const needed = f => Math.max(f.scrollWidth, f.querySelector('.katex')?.scrollWidth || 0);
+  const tooWide = el => needed(el) > el.clientWidth + 1;
+
+  function fit() {
+    cards.forEach(card => card.classList.remove('formula-card-wide'));
+    cards.flatMap(formulas).forEach(f => { f.style.fontSize = ''; });
+    // Measure everything before changing anything, to lay the page out only once.
+    const wide = cards.filter(card => {
+      const body = card.querySelector('.card-content');
+      return body.scrollWidth > body.clientWidth + 1 || formulas(card).some(tooWide);
+    });
+    wide.forEach(card => card.classList.add('formula-card-wide'));
+    const shrink = wide.flatMap(formulas).filter(tooWide).map(f =>
+      [f, Math.max(SMALLEST, Math.floor(100 * f.clientWidth / needed(f)) / 100 - 0.01)]);
+    shrink.forEach(([f, scale]) => { f.style.fontSize = scale + 'em'; });
+  }
+
+  let timer;
+  const refit = () => { clearTimeout(timer); timer = setTimeout(fit, 150); };
+  // By "load" the formulae are drawn; their widths settle once the fonts arrive.
+  window.addEventListener('load', () => document.fonts.ready.then(() => {
+    fit();
+    let width = window.innerWidth;
+    window.addEventListener('resize', () => {
+      if (window.innerWidth !== width) { width = window.innerWidth; refit(); }
+    });
+    document.fonts.addEventListener('loadingdone', refit);
+    // Wide mode and the text size buttons change these attributes of <html>.
+    new MutationObserver(refit).observe(document.documentElement,
+      {attributeFilter: ['data-wide', 'style']});
+  }));
+})();
+</script>
+{% endblock %}

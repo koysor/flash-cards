@@ -15,7 +15,7 @@ In `pyproject.toml`, pin a release:
 dependencies = ["flash-cards"]
 
 [tool.uv.sources]
-flash-cards = { git = "https://github.com/koysor/flash-cards", tag = "v1.3.0" }
+flash-cards = { git = "https://github.com/koysor/flash-cards", tag = "v1.3.1" }
 ```
 
 Then run `uv sync`. Upgrading means changing the tag.
@@ -168,7 +168,7 @@ at the same tag as its `pyproject.toml`:
 ```yaml
 jobs:
   site:
-    uses: koysor/flash-cards/.github/workflows/deploy-site.yml@v1.3.0
+    uses: koysor/flash-cards/.github/workflows/deploy-site.yml@v1.3.1
     with:
       name: my-site
       remote_dir: my-site
