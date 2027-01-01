@@ -51,6 +51,10 @@ sites are the static render of that app.
   page, so read page-provided values defensively (`fcUrl()`, `VISITED_KEY`).
 - Request database connections are read-only unless `ALLOW_EDGE_EDIT=1`.
 
+Outside `src/`, `.github/workflows/deploy-site.yml` is the reusable workflow that
+sites deploy with. CI runs its build job on the demo site; its publish job only
+runs when a site calls it.
+
 ## Tests
 
 Tests use `tests/fixtures/demo-site/`, copied afresh for each test. Do not make
@@ -58,7 +62,9 @@ them depend on a real site's content.
 
 ## Releasing
 
-Sites pin a tag. Bump `version` in `pyproject.toml`, run `uv lock`, merge to
-`main`, wait for CI (which builds a real site), then tag `vX.Y.Z` and push the
-tag. Changing a `site.toml` setting or a command in a way sites must react to is
-a new major version.
+Sites pin a tag, both as a dependency and to call
+`.github/workflows/deploy-site.yml`. Bump `version` in `pyproject.toml`, run
+`uv lock`, merge to `main`, wait for CI (which builds a real site), then tag
+`vX.Y.Z` and push the tag. Changing a `site.toml` setting, a command, or an
+input or secret of `deploy-site.yml` in a way sites must react to is a new
+major version.

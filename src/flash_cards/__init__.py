@@ -113,7 +113,7 @@ def create_app(site: Site | str | PathLike[str]) -> Flask:
     # ``</a>`` would render ``</span></a>``, dropping a space).
     app.jinja_env.add_extension(_DedentTemplates)
     # Behind Caddy: trust one proxy hop for client IP, scheme, host and the
-    # X-Forwarded-Prefix header (the app is served under /flashcards/).
+    # X-Forwarded-Prefix header (the app may be served under a URL prefix).
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
     secret = os.environ.get("SECRET_KEY")
     if not secret and not app.debug:

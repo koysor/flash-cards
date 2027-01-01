@@ -1,0 +1,173 @@
+# Builds a site folder and publishes the static files to a server over SSH.
+# A site repository calls it from its own workflow; see "Deploy a site" in
+# README.md.  Changing an input or secret in a way callers must react to is a
+# major version.
+name: Deploy site
+
+on:
+  workflow_call:
+    inputs:
+      name:
+        description: Short name of the site, different for each site a run deploys
+        required: true
+        type: string
+      site:
+        description: Site folder, holding site.toml
+        type: string
+        default: "."
+      remote_dir:
+        description: Folder under the server user's home that holds the releases
+        required: true
+        type: string
+      live_url:
+        description: Address the site is served at, checked after publishing
+        required: true
+        type: string
+      check_paths:
+        description: Space-separated paths under live_url to check besides the home page
+        type: string
+        default: graph
+      publish:
+        description: Copy the build to the server; false only builds it
+        type: boolean
+        default: false
+      host_key:
+        description: The server's public host key, as "ssh-ed25519 AAAA..."
+        type: string
+      ssh_user:
+        description: User to sign in to the server as
+        type: string
+        default: ec2-user
+    secrets:
+      ssh_host:
+        description: Address of the server
+      ssh_key:
+        description: Private key of ssh_user
+
+permissions:
+  contents: read
+
+jobs:
+  # Renders every page and fails if any page links to a file that was not
+  # written, so callers run this on pull requests too.  Linux only: tags such as
+  # P(A|B) cannot be Windows file names.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Check the cards and render the site
+        env:
+          SITE: ${{ inputs.site }}
+        run: |
+          uv sync --locked --no-dev
+          uv run --no-sync flash-cards check "$SITE"
+          uv run --no-sync flash-cards build "$SITE" --out "$RUNNER_TEMP/dist"
+          tar czf site.tar.gz -C "$RUNNER_TEMP/dist" .
+          ls -l site.tar.gz
+
+      - name: Upload the site
+        uses: actions/upload-artifact@v7
+        with:
+          name: static-site-${{ inputs.name }}
+          path: site.tar.gz
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    # Two publishes at once could prune each other's release.
+    concurrency:
+      group: publish-site-${{ inputs.name }}
+      cancel-in-progress: false
+    env:
+      REMOTE_DIR: ${{ inputs.remote_dir }}
+    steps:
+      - name: Download the site
+        uses: actions/download-artifact@v8
+        with:
+          name: static-site-${{ inputs.name }}
+
+      - name: Set up SSH
+        env:
+          SSH_HOST: ${{ secrets.ssh_host }}
+          SSH_KEY: ${{ secrets.ssh_key }}
+          SSH_USER: ${{ inputs.ssh_user }}
+          HOST_KEY: ${{ inputs.host_key }}
+        run: |
+          : "${SSH_HOST:?Pass the ssh_host secret}"
+          : "${SSH_KEY:?Pass the ssh_key secret}"
+          : "${HOST_KEY:?Pass the host_key input}"
+          # remote_dir goes into a command on the server, where old releases
+          # under it are deleted: plain folder names only, so no "..".
+          name='[A-Za-z0-9_][A-Za-z0-9._-]*'
+          if ! [[ $REMOTE_DIR =~ ^$name(/$name)*$ ]]; then
+            echo "remote_dir must be a relative path of plain names: $REMOTE_DIR"
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          # Connect only to the server holding this key, whatever its address
+          printf 'server %s\n' "$HOST_KEY" > ~/.ssh/known_hosts
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          cat >> ~/.ssh/config <<EOF
+          Host server
+            HostName $SSH_HOST
+            User $SSH_USER
+            IdentityFile ~/.ssh/deploy
+            IdentitiesOnly yes
+            BatchMode yes
+            HostKeyAlias server
+            StrictHostKeyChecking yes
+            ConnectTimeout 30
+            ConnectionAttempts 3
+            ServerAliveInterval 30
+            ServerAliveCountMax 4
+          EOF
+
+      # Unpacks into ~/<remote_dir>/releases/<sha>, then repoints the "current"
+      # symlink in one rename.  The target is relative, so it also resolves
+      # inside a container that mounts the folder.  Keeps the three newest
+      # releases for a quick rollback (repoint the link).
+      - name: Publish
+        timeout-minutes: 10
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          script=$(cat <<'REMOTE'
+          set -e
+          rel=releases/$sha
+          mkdir -p "$HOME/$remote_dir/releases"
+          cd "$HOME/$remote_dir"
+          rm -rf "$rel.tmp"
+          mkdir "$rel.tmp"
+          tar xzf - -C "$rel.tmp"
+          rm -rf "$rel"
+          mv "$rel.tmp" "$rel"
+          # tar gives the directory the archive's mtime; stamp it so the
+          # newest-first pruning below sees publish order.
+          touch "$rel"
+          ln -sfn "$rel" current.tmp
+          mv -T current.tmp current
+          ls -1dt releases/*/ | tail -n +4 | grep -vx "$rel/" | xargs -r rm -rf
+          echo "Published $rel ($(du -sh "$rel" | cut -f1))"
+          REMOTE
+          )
+          ssh server "remote_dir=$REMOTE_DIR sha=$SHA"$'\n'"$script" < site.tar.gz
+
+      - name: Check the live site
+        env:
+          LIVE_URL: ${{ inputs.live_url }}
+          CHECK_PATHS: ${{ inputs.check_paths }}
+        run: |
+          set -f  # a path is not a file pattern
+          # Retries ride out a web server restart.
+          for path in "" $CHECK_PATHS; do
+            url="${LIVE_URL%/}/$path"
+            curl -sf -o /dev/null --retry 5 --retry-delay 10 --retry-all-errors "$url"
+            echo "OK $url"
+          done

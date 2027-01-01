@@ -15,7 +15,7 @@ In `pyproject.toml`, pin a release:
 dependencies = ["flash-cards"]
 
 [tool.uv.sources]
-flash-cards = { git = "https://github.com/koysor/flash-cards", tag = "v1.0.0" }
+flash-cards = { git = "https://github.com/koysor/flash-cards", tag = "v1.1.0" }
 ```
 
 Then run `uv sync`. Upgrading means changing the tag.
@@ -39,6 +39,15 @@ Each takes a site folder, which defaults to the current directory.
 | `flash-cards update-stats [SITE]` | Card and topic counts in the site's `README.md` |
 | `flash-cards install-hooks [SITE ...]` | Git pre-commit hook that runs the last two |
 
+Two environment variables change how `serve` behaves: `PORT` sets the port, and
+`ALLOW_EDGE_EDIT=1` adds a button on card pages that removes a link from
+`edges.json`. `build` refuses to run with the second set.
+
+`update-stats` rewrites a line of the site's `README.md` that reads
+`N cards · N topics · N concept connections`, and the counts in any table rows
+of the form `| Topic name | N | … |`. Start a new README with the line in place,
+with any numbers.
+
 ## Site folder
 
 ```text
@@ -46,6 +55,7 @@ site.toml         settings (below)
 cards/<topic>/    one Markdown file per card
 edges.json        [{"source": id, "target": id, "label": ..., "description": ...}]
 resources.json    {card id: {"websites": [{"title", "url"}], "videos": [...]}}
+AUTHORING.md      how to write this site's cards (optional; see below)
 notation.json     {LaTeX command: {"symbol", "meaning"}}
 key-terms.json    {variable name: {"symbol", "meaning"}}
 graph.db          cache, written at startup (ignore it in git)
@@ -87,8 +97,78 @@ every setting.
 ## Definition
 ```
 
-The sections that follow are those in `site.toml`. `Created` is optional and
+The sections that follow are those in `site.toml`, in that order. The app will
+not start without the title, `Topic` and `Tags`; `check` also requires `Author`
+and the `---` line. `Created` is optional, orders the recent cards page and
 falls back to the file's modification time. Use `$...$` and `$$...$$` for maths.
+
+### AUTHORING.md
+
+The engine does not read this file. It tells people, and AI tools that write or
+review cards, what only this site knows: the audience and the level to pitch at,
+the language and spelling, what each section should do, how to choose tags and
+word edge descriptions, and which sources to prefer for links.
+
+## Card skills for Claude Code
+
+The `koysor-skills` plugin in
+[repo-tools](https://github.com/koysor/repo-tools#shared-claude-code-skills-koysor-skills-plugin)
+has skills that write, review and check cards in any site folder:
+
+```bash
+claude plugin marketplace add koysor/repo-tools
+claude plugin install koysor-skills@repo-tools --scope user
+```
+
+## Deploy a site
+
+[`deploy-site.yml`](.github/workflows/deploy-site.yml) is a reusable GitHub
+Actions workflow. It checks the cards, builds the static site and, when
+`publish` is true, copies it to a server over SSH. A site repository calls it,
+at the same tag as its `pyproject.toml`:
+
+```yaml
+jobs:
+  site:
+    uses: koysor/flash-cards/.github/workflows/deploy-site.yml@v1.1.0
+    with:
+      name: my-site
+      remote_dir: my-site
+      live_url: https://example.com/cards/my-site/
+      publish: ${{ github.event_name != 'pull_request' }}
+      host_key: ${{ vars.SERVER_HOST_KEY }}
+    secrets:
+      ssh_host: ${{ secrets.SERVER_HOST }}
+      ssh_key: ${{ secrets.SERVER_SSH_KEY }}
+```
+
+The caller needs `flash-cards` among its dependencies and a committed
+`uv.lock`.
+
+| Input | Default | Meaning |
+|---|---|---|
+| `name` | required | Short name, different for each site a run deploys |
+| `site` | `.` | Site folder |
+| `remote_dir` | required | Folder under the server user's home that holds the releases |
+| `live_url` | required | Address the site is served at, checked after publishing |
+| `check_paths` | `graph` | Space-separated paths under `live_url` to check besides the home page |
+| `publish` | `false` | Copy the build to the server |
+| `host_key` | | The server's public host key, as `ssh-ed25519 AAAA...` |
+| `ssh_user` | `ec2-user` | User to sign in as |
+
+The secrets `ssh_host` and `ssh_key` are needed only to publish.
+
+Each publish unpacks into `~/<remote_dir>/releases/<sha>` and repoints the
+`~/<remote_dir>/current` symlink at it in one rename, keeping the three newest
+releases. Point the web server at `current`, trying `{path}` then `{path}.html`,
+and serve `404.html` for anything missing. To roll back, repoint the link:
+
+```bash
+cd ~/<remote_dir> && ln -sfn releases/<sha> current.tmp && mv -T current.tmp current
+```
+
+Give a repository with several sites one call per site, each with its own `name`
+and `remote_dir`.
 
 ## Development
 
@@ -99,6 +179,6 @@ uv run ruff check . && uv run ruff format --check . && uv run ty check
 uv run flash-cards serve tests/fixtures/demo-site --debug
 ```
 
-CI also checks and builds the
-[quant finance flash cards](https://github.com/koysor/quant-finance-flash-cards)
+CI also runs the deploy workflow's build on the demo site, and checks and builds
+the [quant finance flash cards](https://github.com/koysor/quant-finance-flash-cards),
 with each change.
