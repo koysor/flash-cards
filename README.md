@@ -15,7 +15,7 @@ In `pyproject.toml`, pin a release:
 dependencies = ["flash-cards"]
 
 [tool.uv.sources]
-flash-cards = { git = "https://github.com/koysor/flash-cards", tag = "v1.2.0" }
+flash-cards = { git = "https://github.com/koysor/flash-cards", tag = "v1.3.0" }
 ```
 
 Then run `uv sync`. Upgrading means changing the tag.
@@ -81,6 +81,7 @@ every setting.
 | `unchecked_domains` | Hosts whose links are not checked (optional) |
 | `[sections] required` | `##` headings every card has, in order |
 | `[sections] summary`, `formula` | Headings used by the quiz and the formula sheet |
+| `[sections] question`, `answer` | Optional. Headings the quiz asks and reveals; `Question` and `Answer` by default |
 | `[topics]` | Topic name = colour |
 
 ### Card format
@@ -119,6 +120,26 @@ and GitHub previews show it too:
 - `check` fails on an image that does not exist or is not in `assets/`,
   including one on another website
 
+### Quiz questions
+
+A card may end with a question and its answer:
+
+```markdown
+## Question
+
+Solve $x^2 - 5x + 6 = 0$.
+
+## Answer
+
+$x = 2$ or $x = 3$.
+```
+
+The quiz asks the question without naming the card, so write it to stand on its
+own. The card page keeps the answer closed until the reader opens it. A card
+without these sections is quizzed the other way round: the reader sees its
+summary, with the card's name blanked out, and names it. `check` fails on a card
+that has one of the two sections without the other.
+
 ### AUTHORING.md
 
 The engine does not read this file. It tells people, and AI tools that write or
@@ -147,7 +168,7 @@ at the same tag as its `pyproject.toml`:
 ```yaml
 jobs:
   site:
-    uses: koysor/flash-cards/.github/workflows/deploy-site.yml@v1.2.0
+    uses: koysor/flash-cards/.github/workflows/deploy-site.yml@v1.3.0
     with:
       name: my-site
       remote_dir: my-site

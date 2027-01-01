@@ -98,6 +98,10 @@ def check_card(
         errors.append("no '---' line after the metadata")
     for section in _missing_sections(text, site):
         errors.append(f"section '## {section}' is missing or out of order")
+    headings = re.findall(r"^## (.+?)\s*$", text, re.MULTILINE)
+    pair = (site.question_section, site.answer_section)
+    if (pair[0] in headings) != (pair[1] in headings):
+        errors.append(f"'## {pair[0]}' and '## {pair[1]}' must be used together")
 
     topic = _field(text, "Topic")
     if topic is not None and topic not in site.topics:
