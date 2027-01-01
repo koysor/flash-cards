@@ -22,3 +22,11 @@ $x^2 = 4$ has roots $2$ and $-2$.
 ## Remember
 
 Say it in your own words.
+
+## Question
+
+Solve $x^2 - 5x + 6 = 0$.
+
+## Answer
+
+It factorises to $(x - 2)(x - 3) = 0$, so $x = 2$ or $x = 3$.

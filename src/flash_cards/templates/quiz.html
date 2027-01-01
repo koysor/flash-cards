@@ -3,7 +3,7 @@
 {% block title %}Quiz — {{ site.short_name }}{% endblock %}
 
 {% block meta %}
-<meta name="description" content="Self-test mode: see a concept's name, recall its definition, then reveal it.">
+<meta name="description" content="Self-test mode: answer a question or name a concept, then reveal the answer.">
 {% endblock %}
 
 {% block head_extra %}
@@ -16,7 +16,7 @@
   <h1>Quiz</h1>
 
   {% if not topic %}
-  <p class="muted">Pick a topic. You see the name of each concept, recall its definition, then reveal it and mark whether you knew it.</p>
+  <p class="muted">Pick a topic. Answer each question, or name the concept described, then reveal the answer and mark whether you knew it.</p>
   <div class="quiz-topics">
     {% for t, n in counts|dictsort %}
     <a class="topic-jump-link" href="{{ url_for('main.quiz_topic', slug=topic_slug(t)) }}">
@@ -34,9 +34,12 @@
 
   <div class="quiz-card" id="quiz-card" style="--tc:{{ topic_colour(topic) }}" hidden>
     <div class="quiz-count" id="quiz-count"></div>
-    <h2 class="quiz-name" id="quiz-name"></h2>
+    <p class="quiz-ask" id="quiz-ask"></p>
+    <div id="quiz-question" class="card-content"></div>
     <button class="btn-primary" id="quiz-reveal" type="button">Show answer (Space)</button>
     <div id="quiz-answer" class="card-content" hidden>
+      <h2 class="quiz-name" id="quiz-name"></h2>
+      <div id="quiz-solution"></div>
       <div id="quiz-definition"></div>
       <div id="quiz-formula"></div>
       <p><a id="quiz-link" href="#">Open full card</a></p>
@@ -80,14 +83,22 @@ function show() {
   if (done) return;
   const it = queue[pos];
   $('quiz-count').textContent = (pos + 1) + ' / ' + queue.length + ' · ' + [...known].filter(k => ITEMS.some(i => i.id === k)).length + ' known';
+  // A card without a question is asked for its name, from its summary.
+  const named = it.question === undefined;
+  $('quiz-ask').textContent = !named ? 'Question' : it.prompt ? 'Which concept is this?' : 'What is this?';
+  $('quiz-question').innerHTML = named ? it.prompt || '' : it.question;
   $('quiz-name').textContent = it.name;
-  $('quiz-definition').innerHTML = it.definition;
-  $('quiz-formula').innerHTML = it.formula;
+  $('quiz-solution').innerHTML = named ? '' : it.answer;
+  $('quiz-definition').innerHTML = it.definition || '';
+  $('quiz-formula').innerHTML = it.formula || '';
+  // With no summary to show, the name is all there is to ask about.
+  const bare = named && !it.prompt;
+  if (bare) $('quiz-question').textContent = it.name;
   $('quiz-link').href = CARD_URL.replace('__ID__', it.id);
   $('quiz-answer').hidden = true;
   $('quiz-reveal').hidden = false;
   if (window.renderMathInElement) {
-    renderMathInElement($('quiz-answer'), {delimiters: [
+    renderMathInElement($('quiz-card'), {delimiters: [
       {left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});
   }
 }

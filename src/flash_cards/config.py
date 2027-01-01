@@ -43,6 +43,13 @@ def _heading_pattern(heading: str) -> str:
     return r"\s+".join(re.escape(html.escape(w)) for w in heading.split())
 
 
+def _section_re(heading: str) -> re.Pattern[str]:
+    return re.compile(
+        rf"(<h2[^>]*>\s*{_heading_pattern(heading)}\s*</h2>)(.*?)(?=<h2|$)",
+        re.IGNORECASE | re.DOTALL,
+    )
+
+
 @dataclass(frozen=True)
 class Site:
     """The settings and file locations of one site."""
@@ -65,6 +72,9 @@ class Site:
     summary_section: str
     #: Section collected on the formulas page.
     formula_section: str
+    #: Sections a card may have for the quiz to ask and then reveal.
+    question_section: str
+    answer_section: str
     #: Topic name → hex colour, in the order the graph legend lists them.
     topics: dict[str, str]
     #: The site's source repository, named to the servers the link check visits.
@@ -117,6 +127,16 @@ class Site:
             rf"(<h2[^>]*>\s*{_heading_pattern(self.formula_section)}(?:e|s)?\s*</h2>)(.*?)(?=<h2|$)",
             re.IGNORECASE | re.DOTALL,
         )
+
+    @cached_property
+    def question_re(self) -> re.Pattern[str]:
+        """Matches the question section; groups: heading, body."""
+        return _section_re(self.question_section)
+
+    @cached_property
+    def answer_re(self) -> re.Pattern[str]:
+        """Matches the answer section; groups: heading, body."""
+        return _section_re(self.answer_section)
 
 
 def load_site(root: str | PathLike[str]) -> Site:
@@ -183,6 +203,8 @@ def load_site(root: str | PathLike[str]) -> Site:
         required_sections=tuple(required),
         summary_section=require(sections, "summary"),
         formula_section=require(sections, "formula"),
+        question_section=require({"question": "Question"} | sections, "question"),
+        answer_section=require({"answer": "Answer"} | sections, "answer"),
         topics=dict(topics),
         repository=data.get("repository", ""),
         unchecked_domains=tuple(d.lower() for d in unchecked),

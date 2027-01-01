@@ -505,7 +505,6 @@ a:hover { color: var(--accent-dark); text-decoration: underline; }
 /* ── Wide mode ──────────────────────────────────────────────── */
 [data-wide="true"] .nav       { max-width: none; }
 [data-wide="true"] .container { max-width: none; }
-[data-wide="true"] .formulas-page { max-width: none; }
 
 /* ── Page header ────────────────────────────────────────────── */
 .page-header { margin-bottom: 2.5rem; }
@@ -1442,8 +1441,6 @@ a.tag:hover {
 }
 
 /* ── Formula sheet page ────────────────────────────────────── */
-.formulas-page { max-width: 960px; margin: 0 auto; }
-
 .formulas-header {
   display: flex; align-items: baseline; gap: 1rem;
   flex-wrap: wrap; margin-bottom: 2rem;
@@ -1486,11 +1483,9 @@ a.tag:hover {
 
 .formulas-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+  /* Two columns at the standard page width, so that long formulae fit. */
+  grid-template-columns: repeat(auto-fill, minmax(min(500px, 100%), 1fr));
   gap: 1rem;
-}
-@media (max-width: 500px) {
-  .formulas-grid { grid-template-columns: 1fr; }
 }
 
 .formula-card {
@@ -1650,7 +1645,22 @@ details.topic-section[open] > .topic-summary .topic-heading::before { transform:
   border-radius: 10px; padding: 1.25rem 1.5rem; margin-top: 1rem; background: var(--surface-2);
 }
 .quiz-count { font-size: 0.75rem; color: var(--muted); }
-.quiz-name { margin: 0.4rem 0 1rem; }
+.quiz-ask {
+  font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.1em; color: var(--muted); margin: 0.6rem 0;
+}
+/* The quiz card is the box, so its text does not need one of its own. */
+.quiz-card .card-content {
+  background: transparent; border: none; box-shadow: none;
+  border-radius: 0; padding: 0; margin-bottom: 1rem;
+}
+#quiz-answer { border-top: 1px solid var(--border); padding-top: 1rem; }
+.quiz-card .card-content .quiz-name {
+  font-family: var(--font-display); font-size: 1.25rem; letter-spacing: -0.02em;
+  text-transform: none; color: var(--text); border: none; margin: 0 0 0.75rem; padding: 0;
+}
+.quiz-blank { color: var(--muted); letter-spacing: 0.05em; }
+.card-answer summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 .quiz-actions { display: flex; gap: 0.75rem; margin-top: 1rem; }
 
 /* ── Study path ── */

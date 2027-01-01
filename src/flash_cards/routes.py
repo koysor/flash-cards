@@ -10,7 +10,7 @@ GET  /card/<path:card_id>       Full card detail page.
 POST /card/<path:card_id>/remove-link  Delete an outgoing edge (CSRF-protected).
 GET  /graph                     Interactive vis.js graph of all cards and edges.
 GET  /path/<path:card_id>       Study path: every prerequisite of a card, in learning order.
-GET  /quiz                      Self-test: reveal the definition of each card in a topic.
+GET  /quiz                      Self-test: a question, or a name to recall, per card.
 GET  /quiz/<slug>               The quiz for one topic (same page as ``/quiz?topic=``).
 GET  /formulas                  Aggregated Key Formula sections from every card.
 GET  /recent                    Reverse-chronological card list (accepts ?start= / ?end=).
@@ -58,6 +58,7 @@ from flask import (
 )
 from flask.typing import ResponseReturnValue
 
+from flash_cards import quiz as quizzing
 from flash_cards.assets import with_asset_urls
 from flash_cards.extensions import current_site, edge_edit_enabled
 from flash_cards.db import (
@@ -380,7 +381,12 @@ def card_detail(card_id: str) -> ResponseReturnValue:
 
     return render_template(
         "card.html",
-        card={**card, "html_content": with_asset_urls(card["html_content"])},
+        card={
+            **card,
+            "html_content": with_asset_urls(
+                quizzing.hide_answer(card["html_content"], current_site())
+            ),
+        },
         outgoing=outgoing,
         incoming=incoming,
         prev_card=prev_card,
@@ -540,7 +546,8 @@ def study_path(card_id: str) -> ResponseReturnValue:
 @bp.get("/quiz")
 def quiz() -> str:
     """
-    Self-test mode: show each card's title, reveal its summary and formula on demand.
+    Self-test mode: ask each card's question, or show its summary with the name
+    blanked out, and reveal the answer on demand.
 
     ``?topic=<name>`` selects one topic (the page lists topics if omitted), so the
     payload stays to one topic's cards rather than all of them.  Known / unknown
@@ -573,14 +580,20 @@ def _render_quiz(topic: str) -> str:
                 continue
             d = site.summary_re.search(c["html_content"])
             f = site.formula_re.search(c["html_content"])
-            items.append(
-                {
-                    "id": c["id"],
-                    "name": c["name"],
-                    "definition": with_asset_urls(d.group(1)) if d else "",
-                    "formula": with_asset_urls(f.group(1) + f.group(2)) if f else "",
-                }
-            )
+            definition = d.group(1).strip() if d else ""
+            question = quizzing.section(c["html_content"], site.question_re)
+            answer = quizzing.section(c["html_content"], site.answer_re)
+            item = {"id": c["id"], "name": c["name"]}
+            if question and answer:
+                item["question"] = with_asset_urls(question)
+                item["answer"] = with_asset_urls(answer)
+            else:
+                item["prompt"] = with_asset_urls(
+                    quizzing.blank_name(definition, c["name"])
+                )
+                item["definition"] = with_asset_urls(definition)
+                item["formula"] = with_asset_urls(f.group(1) + f.group(2)) if f else ""
+            items.append(item)
         if not items:
             abort(404)
     return render_template("quiz.html", topic=topic, counts=counts, items=items)
