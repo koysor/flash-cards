@@ -5,6 +5,7 @@ A *site folder* holds everything specific to one flash card site::
 
     site.toml                         names, URL prefix, sections and topics
     cards/<topic>/*.md                card content
+    assets/                           diagrams the cards show (optional)
     edges.json  resources.json        relationships and learning links
     notation.json  key-terms.json     sidebar definitions
     graph.db                          derived cache, written at startup
@@ -76,6 +77,10 @@ class Site:
     @property
     def cards_dir(self) -> Path:
         return self.root / "cards"
+
+    @property
+    def assets_dir(self) -> Path:
+        return self.root / "assets"
 
     @property
     def notation_path(self) -> Path:

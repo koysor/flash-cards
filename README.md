@@ -15,7 +15,7 @@ In `pyproject.toml`, pin a release:
 dependencies = ["flash-cards"]
 
 [tool.uv.sources]
-flash-cards = { git = "https://github.com/koysor/flash-cards", tag = "v1.1.0" }
+flash-cards = { git = "https://github.com/koysor/flash-cards", tag = "v1.2.0" }
 ```
 
 Then run `uv sync`. Upgrading means changing the tag.
@@ -34,7 +34,7 @@ Each takes a site folder, which defaults to the current directory.
 |---|---|
 | `flash-cards serve [SITE]` | Local server at http://127.0.0.1:5000 (`--port`, `--debug`) |
 | `flash-cards build [SITE]` | Static site in `SITE/dist` (`--out`, `--prefix`); fails on a broken internal link. Needs Linux |
-| `flash-cards check [SITE] [PATH ...]` | Authoring rules for cards and edges; exit 1 on an error |
+| `flash-cards check [SITE] [PATH ...]` | Authoring rules for cards, their images and edges; exit 1 on an error |
 | `flash-cards check-urls [SITE]` | Links in `resources.json` (`--force`, `--card ID`, `--changed`) |
 | `flash-cards update-stats [SITE]` | Card and topic counts in the site's `README.md` |
 | `flash-cards install-hooks [SITE ...]` | Git pre-commit hook that runs the last two |
@@ -53,6 +53,7 @@ with any numbers.
 ```text
 site.toml         settings (below)
 cards/<topic>/    one Markdown file per card
+assets/           diagrams the cards show (optional)
 edges.json        [{"source": id, "target": id, "label": ..., "description": ...}]
 resources.json    {card id: {"websites": [{"title", "url"}], "videos": [...]}}
 AUTHORING.md      how to write this site's cards (optional; see below)
@@ -102,6 +103,22 @@ not start without the title, `Topic` and `Tags`; `check` also requires `Author`
 and the `---` line. `Created` is optional, orders the recent cards page and
 falls back to the file's modification time. Use `$...$` and `$$...$$` for maths.
 
+### Diagrams
+
+Put images in `assets/`, and link to one relative to the card, so that editor
+and GitHub previews show it too:
+
+```markdown
+![A right-angled triangle with sides 3, 4 and 5](../../assets/geometry/triangle.svg)
+```
+
+- SVG, PNG, JPEG, WebP or GIF. Give an SVG a `width`, a `height` and a `viewBox`
+- Draw for a white background: diagrams keep one in the dark theme
+- The text in brackets describes the diagram to readers who cannot see it;
+  `check` warns if it is missing
+- `check` fails on an image that does not exist or is not in `assets/`,
+  including one on another website
+
 ### AUTHORING.md
 
 The engine does not read this file. It tells people, and AI tools that write or
@@ -130,7 +147,7 @@ at the same tag as its `pyproject.toml`:
 ```yaml
 jobs:
   site:
-    uses: koysor/flash-cards/.github/workflows/deploy-site.yml@v1.1.0
+    uses: koysor/flash-cards/.github/workflows/deploy-site.yml@v1.2.0
     with:
       name: my-site
       remote_dir: my-site

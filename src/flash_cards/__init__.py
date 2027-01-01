@@ -12,7 +12,7 @@ Startup sequence
 7. Load ``resources.json``  — per-card learning links stored in app.config["RESOURCES"].
 8. Register the main Blueprint and a context processor that injects template globals
    (the CSRF token only in edge-edit mode, so ordinary pages set no cookie).
-9. Add ``?v=<hash>`` versioning to ``url_for('static', ...)`` URLs.
+9. Add ``?v=<hash>`` versioning to the URLs of static files and site assets.
 
 Templates are dedented at compile time by ``_DedentTemplates``.  CLAUDE.md
 describes the design.
@@ -201,26 +201,32 @@ def create_app(site: Site | str | PathLike[str]) -> Flask:
             "edge_edit_enabled": edit,
         }
 
-    static_versions: dict[tuple[str, float], str] = {}
+    file_versions: dict[tuple[str, float], str] = {}
+    versioned: dict[str, str | PathLike[str] | None] = {
+        "static": app.static_folder,
+        "main.asset": site.assets_dir,
+    }
 
     @app.url_defaults
-    def version_static_urls(endpoint: str, values: dict[str, Any]) -> None:
+    def version_file_urls(endpoint: str, values: dict[str, Any]) -> None:
         """
-        Add ``?v=<content hash>`` to every ``url_for('static', ...)`` URL, so
-        static files can be cached for a year and still change on deploy.
-        Keyed on mtime too, so an edited file gets a new hash in development.
+        Add ``?v=<content hash>`` to the URLs of the engine's static files and
+        the site's assets, so they can be cached for a year and still change on
+        deploy.  Keyed on mtime too, so an edited file gets a new hash in
+        development.
         """
-        if endpoint != "static" or "filename" not in values or not app.static_folder:
+        folder = versioned.get(endpoint)
+        if folder is None or "filename" not in values:
             return
-        path = os.path.join(app.static_folder, values["filename"])
+        path = os.path.join(folder, values["filename"])
         try:
             key = (path, os.path.getmtime(path))
         except OSError:
             return
-        if key not in static_versions:
+        if key not in file_versions:
             with open(path, "rb") as f:
-                static_versions[key] = hashlib.sha256(f.read()).hexdigest()[:12]
-        values["v"] = static_versions[key]
+                file_versions[key] = hashlib.sha256(f.read()).hexdigest()[:12]
+        values["v"] = file_versions[key]
 
     @app.errorhandler(404)
     def not_found(e: HTTPException) -> tuple[str, int]:
