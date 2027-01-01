@@ -518,6 +518,7 @@ a:hover { color: var(--accent-dark); text-decoration: underline; }
   background-clip: text;
 }
 .filter-note { margin-top: 0.5rem; color: var(--muted); font-size: 0.9rem; }
+.topic-intro { max-width: 70ch; margin: 0.6rem 0 0; color: var(--muted); line-height: 1.6; }
 
 /* ── Topic section ──────────────────────────────────────────── */
 .topic-section { margin-bottom: 3rem; }

@@ -15,6 +15,7 @@ GET  /quiz/<slug>               The quiz for one topic (same page as ``/quiz?top
 GET  /formulas                  Aggregated Key Formula sections from every card.
 GET  /recent                    Reverse-chronological card list (accepts ?start= / ?end=).
 GET  /random                    Redirect to a randomly selected card.
+GET  /sitemap.xml               Pages for search engines, if ``base_url`` is set.
 GET  /assets/<path:filename>    An image from the site's ``assets/`` folder.
 
 Static build
@@ -59,6 +60,7 @@ from flask import (
 from flask.typing import ResponseReturnValue
 
 from flash_cards import quiz as quizzing
+from flash_cards import seo
 from flash_cards.assets import with_asset_urls
 from flash_cards.extensions import current_site, edge_edit_enabled
 from flash_cards.db import (
@@ -95,8 +97,8 @@ def _card_excerpt(html_content: str) -> str:
     Extract a plain-text excerpt from a card's summary section.
 
     Finds the block of HTML immediately after the summary heading (up to the
-    next ``<h2>``), strips all tags, collapses whitespace, and truncates to 157
-    characters.  Capturing the full block (rather than only the first ``<p>``)
+    next ``<h2>``), strips all tags, writes the maths out as text and cuts it
+    at a word to about 160 characters.  Capturing the full block (rather than only the first ``<p>``)
     handles sections that open with a list or table rather than a paragraph.
 
     Used for ``<meta name="description">`` and Open Graph tags.
@@ -106,9 +108,7 @@ def _card_excerpt(html_content: str) -> str:
     m = site.summary_re.search(html_content)
     if not m:
         return site.card_description
-    text = re.sub(r"<[^>]+>", "", m.group(1))
-    text = " ".join(text.split())
-    return text[:157] + "…" if len(text) > 157 else text
+    return seo.shorten(seo.plain_text(m.group(1)))
 
 
 # LaTeX commands that are too visually obvious to need a tooltip on hover.
@@ -198,7 +198,18 @@ def _render_index(tag: str, topic_filter: str) -> str:
         active_tag=tag,
         active_topic=topic_filter,
         all_tags=all_tags,
+        topic_intro=current_site().topic_intros.get(topic_filter, ""),
+        breadcrumbs=seo.breadcrumbs(current_site(), topic_filter)
+        if topic_filter
+        else "",
     )
+
+
+def _indexed_tags() -> set[str]:
+    """``seo.indexed_tags`` for this app, worked out once."""
+    if "INDEXED_TAGS" not in current_app.config:
+        current_app.config["INDEXED_TAGS"] = seo.indexed_tags(get_all_cards())
+    return current_app.config["INDEXED_TAGS"]
 
 
 @bp.get("/tag/<path:tag>")
@@ -216,7 +227,13 @@ def tag_page(tag: str) -> str:
     for card in cards:
         grouped.setdefault(card["topic"], []).append(card)
 
-    return render_template("tag.html", tag=tag, grouped=grouped, card_count=len(cards))
+    return render_template(
+        "tag.html",
+        tag=tag,
+        grouped=grouped,
+        card_count=len(cards),
+        indexable=tag in _indexed_tags(),
+    )
 
 
 @bp.get("/barbie")
@@ -264,6 +281,16 @@ def search_data_json_view() -> Response:
         .replace("&", "\\u0026")
     )
     return Response(data, mimetype="application/json")
+
+
+@bp.get("/sitemap.xml")
+def sitemap() -> Response:
+    """Every page worth indexing; 404 unless the site sets ``base_url``."""
+    site = current_site()
+    if not site.base_url:
+        abort(404)
+    xml = render_template("sitemap.xml", urls=seo.sitemap_urls(get_all_cards(), site))
+    return Response(xml, mimetype="application/xml")
 
 
 @bp.get("/random")
@@ -393,6 +420,10 @@ def card_detail(card_id: str) -> ResponseReturnValue:
         next_card=next_card,
         card_tc=_topic_colour(card["topic"]),
         card_excerpt=_card_excerpt(card["html_content"]),
+        card_title=seo.card_title(card["name"], card["html_content"], current_site()),
+        breadcrumbs=seo.breadcrumbs(
+            current_site(), card["topic"], card["name"], card_id
+        ),
         resources=resources,
         notation=notation,
         notation_map_json=(

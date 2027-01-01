@@ -91,7 +91,7 @@ def test_build_writes_prefixed_pages(built):
 def test_pages_take_everything_specific_from_the_site(built):
     out, _ = built
     card = (out / f"card/{CARD}.html").read_text(encoding="utf-8")
-    assert "Quadratic Equation — Demo Cards" in card
+    assert "Quadratic Equation: formula and explanation — Demo Cards" in card
     assert "'demo:visited_cards'" in card
     assert 'const FC_STORAGE_PREFIX = "demo:";' in card
     quiz = (out / "quiz/algebra.html").read_text(encoding="utf-8")

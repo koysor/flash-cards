@@ -6,6 +6,8 @@ short_name = "Demo Cards"
 description = "A small site used to test the flash card engine."
 card_description = "A demo flash card."
 url_prefix = "/cards/demo"
+base_url = "https://example.com"
+share_image = "share.png"
 repository = "https://example.com/demo"
 unchecked_domains = ["blocks-robots.example"]
 
@@ -19,3 +21,6 @@ formula = "Key Formula"
 "Calculus" = "#f59e0b"
 "Geometry" = "#10b981"
 "Logic & Proof" = "#a855f7"
+
+[topic_intros]
+"Algebra" = "Equations and the rules for rearranging them."

@@ -1,10 +1,8 @@
 {% extends "base.html" %}
 
-{% block title %}Formula Sheet — {{ site.short_name }}{% endblock %}
+{% block title %}Formula Sheet — {{ site.name }}{% endblock %}
 
-{% block meta %}
-<meta name="description" content="All {{ site.formula_section }} sections from every flash card, grouped by topic.">
-{% endblock %}
+{% set page_description = "All " ~ site.formula_section ~ " sections from every flash card, grouped by topic." %}
 
 {% block content %}
 <div class="formulas-page">

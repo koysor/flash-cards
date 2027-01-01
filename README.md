@@ -15,7 +15,7 @@ In `pyproject.toml`, pin a release:
 dependencies = ["flash-cards"]
 
 [tool.uv.sources]
-flash-cards = { git = "https://github.com/koysor/flash-cards", tag = "v1.3.1" }
+flash-cards = { git = "https://github.com/koysor/flash-cards", tag = "v1.4.0" }
 ```
 
 Then run `uv sync`. Upgrading means changing the tag.
@@ -76,6 +76,8 @@ every setting.
 | `description` | Description of the site, for search engines and link previews |
 | `card_description` | Description of a card that has no summary section |
 | `url_prefix` | Path the static site is served under (optional) |
+| `base_url` | Address the site is published at, such as `https://example.org`, with no path (optional; see [Search engines](#search-engines)) |
+| `share_image` | Image in `assets/` shown when a page is shared, ideally a 1200×630 PNG (optional) |
 | `storage_prefix` | Prefix of the browser storage keys for a reader's progress (default `"<id>:"`) |
 | `repository` | Site source, named to the servers the link check visits (optional) |
 | `unchecked_domains` | Hosts whose links are not checked (optional) |
@@ -83,6 +85,24 @@ every setting.
 | `[sections] summary`, `formula` | Headings used by the quiz and the formula sheet |
 | `[sections] question`, `answer` | Optional. Headings the quiz asks and reveals; `Question` and `Answer` by default |
 | `[topics]` | Topic name = colour |
+| `[topic_intros]` | Optional. Topic name = a few sentences shown at the top of that topic's page |
+
+### Search engines
+
+Every card page has a title saying what is on it and a description taken from its
+summary section, with maths written as text. Each topic page has its own title
+and description. Study paths, the quiz, the recent list and tags with fewer than
+three cards ask not to be indexed, as do other capitalisations of a tag.
+
+Setting `base_url` also adds:
+
+- a canonical link on every page that should be indexed;
+- `sitemap.xml`, written by `flash-cards build` under the URL prefix;
+- breadcrumb data on card and topic pages, and the share image.
+
+`robots.txt` belongs at the root of the domain, which the build does not own, so
+the web server has to serve it. Name the sitemap there or submit it to the
+search engine.
 
 ### Card format
 
@@ -168,7 +188,7 @@ at the same tag as its `pyproject.toml`:
 ```yaml
 jobs:
   site:
-    uses: koysor/flash-cards/.github/workflows/deploy-site.yml@v1.3.1
+    uses: koysor/flash-cards/.github/workflows/deploy-site.yml@v1.4.0
     with:
       name: my-site
       remote_dir: my-site

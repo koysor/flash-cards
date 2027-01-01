@@ -1,15 +1,9 @@
 {% extends "base.html" %}
 
-{% block title %}{{ card['name'] }} — {{ site.short_name }}{% endblock %}
+{% block title %}{{ card_title }}{% endblock %}
 
-{% block meta %}
-<meta name="description"        content="{{ card_excerpt }}">
-<meta property="og:type"        content="article">
-<meta property="og:site_name"   content="{{ site.name }}">
-<meta property="og:title"       content="{{ card['name'] }} — {{ site.short_name }}">
-<meta property="og:description" content="{{ card_excerpt }}">
-<meta name="twitter:card"       content="summary">
-{% endblock %}
+{% set page_description = card_excerpt %}
+{% set og_type = 'article' %}
 
 {% block content %}
 {% set tc = card_tc %}

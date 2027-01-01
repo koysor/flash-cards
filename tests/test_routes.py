@@ -34,7 +34,7 @@ def edit_enabled(monkeypatch):
 
 def test_card_detail_ok(client):
     html = client.get(CARD).get_data(as_text=True)
-    assert "Quadratic Equation — Demo Cards" in html
+    assert "Quadratic Equation: formula and explanation — Demo Cards" in html
     assert "An equation in which the highest power" in html
     assert "the input" in html  # key term in the sidebar
 
